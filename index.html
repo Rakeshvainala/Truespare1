@@ -352,7 +352,7 @@ function loginScreen(msg){
       err=h('div',{class:'err',hidden:!msg,text:msg||''}),btn=h('button',{type:'button',class:'btn',text:'Log in'});
   function go(){err.hidden=true;btn.disabled=true;btn.textContent='Logging in...';
     sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value}).then(function(r){if(r.error)throw r.error;box.remove();start(r.data.session)})
-    .catch(function(e){btn.disabled=false;btn.textContent='Log in';err.textContent=/invalid/i.test(e&&e.message||'')?'Wrong email or password.':'Could not log in. Check your internet and try again.';err.hidden=false})}
+    .catch(function(e){btn.disabled=false;btn.textContent='Log in';var m=(e&&e.message)||'';err.textContent=/invalid login credentials/i.test(m)?'Wrong email or password. (Check the user exists in this Supabase project.)':'Login problem: '+(m||'could not reach server. Check internet.');err.hidden=false})}
   btn.onclick=go;pw.onkeydown=function(e){if(e.key==='Enter')go()};em.onkeydown=function(e){if(e.key==='Enter')pw.focus()};
   box.appendChild(h('div',{class:'lgcard'},h('h1',{},'True',h('span',{text:'Spare'}),' shop'),h('div',{class:'meta',text:'Log in to open your shop data.'}),
     h('label',{},'Email',em),h('label',{},'Password',pw),err,btn,h('div',{class:'meta',text:'Accounts are created by the shop owner.'})))}
