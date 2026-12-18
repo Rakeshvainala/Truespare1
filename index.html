@@ -486,12 +486,6 @@ function viewDash(){
   var rec=sum(parties('cus'),function(p){return p.bal>0?p.bal:0}),pay=sum(parties('sup'),function(p){return p.bal>0?p.bal:0});
   var net=profitMonth-expMonth,root=h('div',{class:'wrap'});
   root.appendChild(pageHead('OVERVIEW','Dashboard'));
-  if(!data.parts.length&&!data.sales.length&&!data.purchases.length){
-    root.appendChild(h('div',{class:'ecard'},h('h2',{text:'Start here'}),
-      h('p',{class:'meta',style:'margin:0',text:'1. Add parts in Part Master or Stock, or enter old bills in Purchase. 2. Record each sale in Sale. 3. Track supplier and customer credit in Ledger. All amounts are in rupees with no GST: sell at MRP or give a discount on MRP.'}),
-      h('div',{class:'bar'},h('button',{class:'btn',text:'Add first part',onclick:function(){ui.tab='stock';show();partDialog()}}),
-        h('button',{class:'btn ghost',text:'New purchase bill',onclick:function(){ui.tab='buy';ui.sub='buyNew';show()}}))));
-  }
   root.appendChild(section('Today and this month',[kpi('Sales today',money(salesToday),'hot'),kpi('Sales (month)',money(salesMonth)),kpi('Purchases (month)',money(buyMonth)),
     kpi('Gross profit',money(profitMonth)),kpi('Expenses',money(expMonth)),kpi('Net profit',money(net),net<0?'bad':'')]));
   root.appendChild(monthlyCard());
