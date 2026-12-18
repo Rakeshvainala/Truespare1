@@ -269,7 +269,7 @@ var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[]};
                  // {col: CollectionReference} once the shared db answers
 
 var ui={backupMsg:'',tab:'dash',sub:null,q:'',filter:'all',limit:100,kind:'sup',party:null,month:new Date().toLocaleDateString('en-CA').slice(0,7),mq:''};
-var TABS=[['dash','Home'],['stock','Stock'],['buy','Purchase'],['sell','Sale'],['ledger','Ledger'],['credit','Customer credit'],['exp','Expenses'],['master','Part master']];
+var TABS=[['dash','Home'],['stock','Stock'],['buy','Purchase'],['sell','Sale'],['ledger','Ledger'],['credit','Customer credit'],['exp','Expenses'],['master','Part master'],['data','Import / Export']];
 
 /* ---------- helpers ---------- */
 function h(t,p){var e=document.createElement(t);p=p||{};for(var k in p){var v=p[k];
@@ -405,7 +405,7 @@ function refreshCo(){var dl=document.getElementById('coList');if(!dl){dl=documen
   var seen={};data.parts.concat(data.master).forEach(function(x){var c=(x.company||'').trim();if(c)seen[c.toUpperCase()]=1});
   dl.textContent='';Object.keys(seen).sort().forEach(function(c){var o=document.createElement('option');o.value=c;dl.appendChild(o)})}
 function show(){refreshCo();buildNav();var m=document.getElementById('main');m.textContent='';
-  var v={dash:viewDash,stock:viewStock,buy:viewBuy,sell:viewSell,ledger:viewLedger,credit:viewCredit,exp:viewExp,master:viewMaster}[ui.tab];m.appendChild(v());window.scrollTo(0,0)}
+  var v={dash:viewDash,stock:viewStock,buy:viewBuy,sell:viewSell,ledger:viewLedger,credit:viewCredit,exp:viewExp,master:viewMaster,data:viewData}[ui.tab];m.appendChild(v());window.scrollTo(0,0)}
 function refresh(){ if(ui.sub==='buyNew'||ui.sub==='sellNew')return; var y=window.scrollY;
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&document.getElementById('main').contains(a))return; show();window.scrollTo(0,y)}
 
@@ -1072,6 +1072,15 @@ function saveFile(name,payload,okMsg){
     ui.backupMsg=e&&e.code==='declined'?'Download cancelled.':'Could not save the file ('+((e&&e.code)||'error')+'). Try again.';show()})}
 function exportJson(){var o={app:'truespare-shop',version:1,exportedAt:new Date().toISOString(),data:{}};COLS.forEach(function(c){o.data[c]=data[c]});
   saveFile('TrueSpare-backup-'+today()+'.json',JSON.stringify(o),'Backup saved. Keep this file safe')}
+function viewData(){
+  var root=h('div',{class:'wrap'});root.appendChild(pageHead('DATA','Import / Export'));
+  root.appendChild(h('div',{class:'ecard'},h('h2',{text:'Move data between devices or apps'}),
+    h('p',{class:'meta',style:'margin:0',text:'Export backup saves all parts, bills, payments, expenses and the part master in one file. Import backup reads that file into this app. Records with the same id are overwritten and nothing is deleted. Use this to bring data from the old Claude page into this app.'})));
+  root.appendChild(backupCard());
+  root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Import a parts list'}),h('div',{class:'ecard'},
+    h('div',{class:'meta',text:'Paste many parts at once as: part number, name, MRP, company, fitment.'}),
+    h('div',{class:'bar'},h('button',{class:'btn',text:'Import parts list',onclick:importDialog})))));
+  return root}
 function exportExcel(){saveFile('TrueSpare-report-'+today()+'.xlsx',buildXlsx(exportSheets()),'Excel file saved')}
 function restoreFrom(file){
   file.text().then(function(t){var o;try{o=JSON.parse(t)}catch(e){o=null}
@@ -1094,7 +1103,7 @@ function backupCard(){
     h('div',{class:'bar',style:'justify-content:space-between'},h('div',{class:'meta',text:last?'Last backup on this device: '+fmtDate(last)+' ('+(days===0?'today':days+(days===1?' day':' days')+' ago')+')':'No backup downloaded from this device yet.'}),
       h('span',{class:'pill '+(due?'p-warn':'p-ok'),style:'margin-top:0',text:due?'Backup due':'Up to date'})),
     h('div',{class:'meta',text:'Your data is saved online and on this device. Still, download a backup file once a day and keep it in Google Drive or your phone files.'}),
-    h('div',{class:'bar'},h('button',{class:'btn',text:'Download backup',onclick:exportJson}),h('button',{class:'btn ghost',text:'Download Excel',onclick:exportExcel}),h('button',{class:'btn ghost',text:'Restore from backup',onclick:function(){file.click()}})),
+    h('div',{class:'bar'},h('button',{class:'btn',text:'Export backup',onclick:exportJson}),h('button',{class:'btn ghost',text:'Export Excel',onclick:exportExcel}),h('button',{class:'btn ghost',text:'Import backup',onclick:function(){file.click()}})),
     ui.backupMsg?h('div',{class:'meta',style:'color:var(--fg)',text:ui.backupMsg}):null,file,
     me?h('div',{class:'bar',style:'justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:6px'},h('div',{class:'meta',text:'Signed in as '+me+(outbox.length?' · '+outbox.length+' not synced yet':'')}),h('button',{class:'btn ghost',text:'Log out',onclick:logout})):null))}
 
