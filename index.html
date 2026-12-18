@@ -1020,6 +1020,62 @@ function importDialog(){
       if(!added&&(skipped||bad)){err.textContent='Nothing imported. '+skipped+' already in master, '+bad+' lines had no part number or name.';return}
       closeModal();show();}})])}
 
+/* ---------- Excel import (parts and stock) ---------- */
+function unzipXlsx(buf){var u=new Uint8Array(buf),dv=new DataView(buf),e=-1;
+  for(var i=u.length-22;i>=Math.max(0,u.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)return Promise.reject(new Error('notzip'));
+  var n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true),ents={},td=new TextDecoder();
+  for(var k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;var m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=td.decode(u.subarray(p+46,p+46+nl));
+    var ln=dv.getUint16(lo+26,true),lx=dv.getUint16(lo+28,true),st=lo+30+ln+lx;ents[name]={m:m,d:u.subarray(st,st+cs)};p+=46+nl+xl+cl}
+  function get(name){var x=ents[name];if(!x)return Promise.resolve(null);
+    if(x.m===0)return Promise.resolve(td.decode(x.d));
+    if(typeof DecompressionStream==='undefined')return Promise.reject(new Error('nodecomp'));
+    return new Response(new Blob([x.d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function(b){return td.decode(b)})}
+  return Promise.resolve({get:get,names:Object.keys(ents)})}
+function xlsxRows(file){return file.arrayBuffer().then(unzipXlsx).then(function(z){
+  var dp=new DOMParser();function xml(s){return dp.parseFromString(s,'application/xml')}
+  return Promise.all([z.get('xl/workbook.xml'),z.get('xl/_rels/workbook.xml.rels'),z.get('xl/sharedStrings.xml')]).then(function(r){
+    if(!r[0])throw new Error('notxlsx');
+    var wb=xml(r[0]),rels={};if(r[1])Array.prototype.forEach.call(xml(r[1]).getElementsByTagName('Relationship'),function(x){rels[x.getAttribute('Id')]=x.getAttribute('Target')});
+    var sheets=Array.prototype.map.call(wb.getElementsByTagName('sheet'),function(s){var id=s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'),tg=rels[id]||'';tg=tg.replace(/^\//,'');if(tg.indexOf('xl/')!==0)tg='xl/'+tg;return {name:s.getAttribute('name'),path:tg}});
+    var ss=[];if(r[2])Array.prototype.forEach.call(xml(r[2]).getElementsByTagName('si'),function(si){ss.push(Array.prototype.map.call(si.getElementsByTagName('t'),function(x){return x.textContent}).join(''))});
+    var pick=sheets.find(function(s){return /part master/i.test(s.name)})||sheets.find(function(s){return /^stock$|parts|items/i.test(s.name)})||sheets[0];
+    if(!pick)throw new Error('nosheet');
+    return z.get(pick.path).then(function(sx){if(!sx)throw new Error('nosheet');var rows=[];
+      Array.prototype.forEach.call(xml(sx).getElementsByTagName('row'),function(row){var out=[];
+        Array.prototype.forEach.call(row.getElementsByTagName('c'),function(c){var ref=c.getAttribute('r')||'',L=ref.replace(/[0-9]/g,''),ci=0;for(var i=0;i<L.length;i++)ci=ci*26+(L.charCodeAt(i)-64);ci=Math.max(0,ci-1);
+          var ty=c.getAttribute('t'),v=c.getElementsByTagName('v')[0],val='';
+          if(ty==='s'&&v)val=ss[Number(v.textContent)]||'';else if(ty==='inlineStr')val=Array.prototype.map.call(c.getElementsByTagName('t'),function(x){return x.textContent}).join('');else if(v)val=v.textContent;
+          out[ci]=val});rows.push(out)});
+      return {sheet:pick.name,rows:rows}})})})}
+function excelImportDialog(){
+  var fi=h('input',{type:'file',accept:'.xlsx',hidden:true,id:'xlFile'});
+  fi.onchange=function(){var f=fi.files&&fi.files[0];fi.value='';if(!f)return;
+    xlsxRows(f).then(function(res){excelPreview(res)}).catch(function(e){
+      ui.backupMsg=e&&e.message==='nodecomp'?'This browser cannot read Excel files. Update the browser, or use Import parts list.':'Could not read that file. Use an .xlsx file with a header row (Part number, Part name, MRP, Company, ...).';show()})};
+  document.body.appendChild(fi);fi.click();setTimeout(function(){fi.remove()},60000)}
+function excelPreview(res){
+  var rows=res.rows.filter(function(r){return r&&r.some(function(x){return String(x||'').trim()})});if(!rows.length){ui.backupMsg='The Excel sheet is empty.';show();return}
+  var hd=rows[0].map(function(x){return String(x||'').trim().toLowerCase()});
+  function col(re){return hd.findIndex(function(x){return re.test(x)})}
+  var ci={pn:col(/part\s*(no|num)|^part$|^code$|item\s*code/),nm:col(/name|description|item$/),mrp:col(/^mrp|price/),co:col(/company|brand/),fit:col(/fit|make|model|vehicle/),qty:col(/^qty|quantity|^stock$/),cost:col(/cost|buying|purchase/),min:col(/low|min|alert/)};
+  if(ci.pn<0||ci.nm<0){ui.backupMsg='Could not find the "Part number" and "Part name" columns in the first row of sheet "'+res.sheet+'".';show();return}
+  var items=[],bad=0;rows.slice(1).forEach(function(r){var pn=String(r[ci.pn]||'').trim(),nm=String(r[ci.nm]||'').trim();if(!pn||!nm){bad++;return}
+    function nv(i){return i<0?null:(Number(String(r[i]==null?'':r[i]).replace(/[^0-9.\-]/g,''))||0)}
+    items.push({pn:pn,nm:nm,mrp:nv(ci.mrp)||0,co:ci.co<0?'':String(r[ci.co]||'').trim(),fit:ci.fit<0?'':String(r[ci.fit]||'').trim(),qty:nv(ci.qty),cost:nv(ci.cost),min:nv(ci.min)})});
+  var hasStock=ci.qty>=0;
+  var newM=items.filter(function(x){return !data.master.some(function(y){return up(y.partNo)===up(x.pn)&&(Number(y.mrp)||0)===x.mrp})}).length;
+  var newS=hasStock?items.filter(function(x){return !data.parts.some(function(y){return up(y.partNo)===up(x.pn)&&(Number(y.mrp)||0)===x.mrp})}).length:0;
+  modal('Import from Excel',h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:'Sheet "'+res.sheet+'": '+items.length+' parts found'+(bad?' ('+bad+' rows skipped: no part number or name)':'')+'.'}),
+    h('div',{class:'tlist'},h('div',{class:'trow'},h('span',{text:'New in part master'}),h('b',{text:String(newM)})),hasStock?h('div',{class:'trow'},h('span',{text:'New in stock (with quantity)'}),h('b',{text:String(newS)})):null),
+    h('div',{class:'meta',text:'Parts that already exist with the same part number and MRP are skipped. Nothing is deleted or changed.'+(hasStock?'':' The sheet has no Qty column, so only the part master is filled.')})),
+    [h('button',{class:'btn ghost',text:'Cancel',onclick:closeModal}),h('button',{class:'btn',text:'Import '+items.length+' parts',onclick:function(){
+      var am=0,as=0;items.forEach(function(x,i){
+        if(!data.master.some(function(y){return up(y.partNo)===up(x.pn)&&(Number(y.mrp)||0)===x.mrp})){put('master',{id:uid('m')+i,partNo:x.pn,name:x.nm,mrp:x.mrp,company:x.co,fit:x.fit});am++}
+        if(hasStock&&!data.parts.some(function(y){return up(y.partNo)===up(x.pn)&&(Number(y.mrp)||0)===x.mrp})){put('parts',{id:uid('p')+i,partNo:x.pn,name:x.nm,mrp:x.mrp,fit:x.fit,company:x.co,qty:x.qty||0,min:x.min==null?2:x.min,cost:x.cost||0,added:today()});as++}});
+      ui.backupMsg='Excel import done: '+am+' added to part master'+(hasStock?', '+as+' added to stock':'')+'.';closeModal();show()}})])}
+function excelTemplate(){saveFile('TrueSpare-parts-template.xlsx',buildXlsx([{name:'Parts',rows:[['Part number','Part name','Company','MRP','Buying cost','Qty','Low stock alert','Make / Model fitment'],['BP-101','BRAKE PAD','HONDA',200,120,10,2,'SPLENDOR'],['CH-22','CHAIN SET','TVS',850,600,5,2,'PASSION; HF DELUXE']]}]),'Template saved')}
+
 /* ---------- Backup and restore ---------- */
 var dlns=null,LASTKEY='truespare-last-backup';
 function crc32(buf){var t=crc32.t;if(!t){t=crc32.t=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}
@@ -1077,6 +1133,9 @@ function viewData(){
   root.appendChild(h('div',{class:'ecard'},h('h2',{text:'Move data between devices or apps'}),
     h('p',{class:'meta',style:'margin:0',text:'Export backup saves all parts, bills, payments, expenses and the part master in one file. Import backup reads that file into this app. Records with the same id are overwritten and nothing is deleted. Use this to bring data from the old Claude page into this app.'})));
   root.appendChild(backupCard());
+  root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Excel'}),h('div',{class:'ecard'},
+    h('div',{class:'meta',text:'Export Excel gives a full report (stock, bills, items, payments, expenses). Import Excel reads a parts sheet with columns: Part number, Part name, Company, MRP, and optionally Buying cost, Qty, Low stock alert, Fitment. Use the template to start.'}),
+    h('div',{class:'bar'},h('button',{class:'btn',text:'Export Excel',onclick:exportExcel}),h('button',{class:'btn ghost',text:'Import Excel',onclick:excelImportDialog}),h('button',{class:'btn ghost',text:'Excel template',onclick:excelTemplate})))));
   root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Import a parts list'}),h('div',{class:'ecard'},
     h('div',{class:'meta',text:'Paste many parts at once as: part number, name, MRP, company, fitment.'}),
     h('div',{class:'bar'},h('button',{class:'btn',text:'Import parts list',onclick:importDialog})))));
