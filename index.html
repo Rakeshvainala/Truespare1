@@ -484,6 +484,18 @@ function fastCard(){
         h('div',{class:'fbar'},h('i',{style:'width:'+Math.max(4,m.qty/mx*100)+'%'})))),
       h('div',{class:'right'},h('div',{class:'big',text:num(m.qty)+' pcs'}),h('div',{class:'meta',text:(function(c){return c+(c===1?' bill':' bills')})(Object.keys(m.bills).length)+' · '+money(m.amt)}),h('div',{class:'meta',text:st?'In stock '+num(st.qty):'Not in stock'})))})):h('div',{class:'list'},h('div',{class:'empty',text:'No sales in this period yet.'}));
   return h('div',{class:'sect'},h('div',{class:'stitle',text:'Fast moving parts'}),chips,list)}
+function creditCard(){
+  var ps=parties('cus').map(function(p){var rows=customerRows(p.name);p.phone=custPhone(p.name);p.shop=custShop(p.name);p.since=dueSince(rows);return p}).filter(function(p){return p.bal>0.005}).sort(function(a,b){return b.bal-a.bal});
+  var total=ps.reduce(function(s,p){return s+p.bal},0),old=ps.filter(function(p){return p.since&&daysAgo(p.since)>30}).reduce(function(s,p){return s+p.bal},0);
+  var head=h('div',{class:'meta',style:'color:var(--fg)',text:ps.length?ps.length+(ps.length===1?' customer owes you ':' customers owe you ')+money(total)+' in total.':''});
+  var list=ps.length?h('div',{class:'list'},ps.slice(0,5).map(function(p){var days=p.since?daysAgo(p.since):null;
+    return h('div',{class:'row'},
+      h('div',{style:'cursor:pointer;min-width:0',onclick:function(){ui.tab='ledger';ui.kind='cus';ui.party=p.name;show()}},h('div',{class:'pn ell',text:p.name}),p.shop?h('div',{class:'meta ell',text:p.shop}):null,
+        h('div',{class:'meta',text:(p.phone||'No phone')+(days!=null?' · '+days+(days===1?' day':' days'):'')})),
+      h('div',{class:'right'},h('div',{class:'big',style:'color:var(--accent)',text:money(p.bal)}),
+        h('div',{style:'display:flex;gap:6px;margin-top:4px;justify-content:flex-end'},waBtn(p),h('button',{class:'btn sm',text:'Receive',onclick:function(){payDialog('cus',p.name)}}))))})):h('div',{class:'list'},h('div',{class:'empty',text:'No customer owes you right now.'}));
+  var more=ps.length>5?h('button',{class:'btn ghost sm',style:'align-self:flex-start',text:'View all '+ps.length+' customers',onclick:function(){ui.tab='credit';show()}}):(ps.length?h('button',{class:'btn ghost sm',style:'align-self:flex-start',text:'Open customer credit',onclick:function(){ui.tab='credit';show()}}):null);
+  return h('div',{class:'sect'},h('div',{class:'stitle',text:'Customer credit'}),head,old>0.005?h('div',{class:'meta',text:'Older than 30 days: '+money(old)}):null,list,more)}
 function viewDash(){
   var t=today(),mo=t.slice(0,7),sum=function(a,f){return a.reduce(function(s,x){return s+f(x)},0)};
   var salesToday=sum(data.sales.filter(function(b){return b.date===t}),function(b){return b.total})-sum(data.sreturns.filter(function(b){return b.date===t}),function(b){return b.total});
@@ -501,6 +513,7 @@ function viewDash(){
     return h('button',{type:'button',class:'qbtn '+x[3],text:x[0],onclick:function(){ui.tab=x[1];ui.sub=x[2];ui.edit=null;ui.party=null;show()}})})));
   root.appendChild(section('Today and this month',[kpi('Sales today',money(salesToday),'hot'),kpi('Sales (month)',money(salesMonth)),kpi('Purchases (month)',money(buyMonth)),
     kpi('Gross profit',money(profitMonth)),kpi('Expenses',money(expMonth)),kpi('Net profit',money(net),net<0?'bad':'')]));
+  root.appendChild(creditCard());
   root.appendChild(monthlyCard());
   root.appendChild(fastCard());
   root.appendChild(section('Stock',[kpi('Stock value',money(stockVal)),kpi('Parts',String(data.parts.length)),kpi('Low or out',String(low),low?'bad':''),kpi('Dead stock (90d+)',String(dead))]));
