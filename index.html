@@ -243,6 +243,7 @@ html{font-size:12.5px}body{font-size:.96rem}
 input[data-date].bad{border-color:#d33!important;box-shadow:0 0 0 2px rgba(221,51,51,.2)}
 a.btn{text-decoration:none;display:inline-block;text-align:center}a.btn.wa{background:#1fa855;color:#fff}
 .rbox{display:flex;align-items:center;gap:6px;justify-content:flex-end}.rbox input{width:90px}.rbox .sgn{width:34px;height:34px;padding:0;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;font-size:1.1rem;font-weight:700}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qbtn{padding:13px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:700;font-size:.92rem}.qbtn.q-sale,.qbtn.q-buy{background:var(--accent);color:var(--accent-fg);border-color:transparent}@media(min-width:700px){.quick{grid-template-columns:repeat(4,1fr)}}
 
 #login{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px}
 .lgcard{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
@@ -264,12 +265,14 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}a.btn.wa{backg
 <script>
 (function(){
 'use strict';
-var COLS=['parts','purchases','sales','payments','master','expenses'];
-var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[]};
+var COLS=['parts','purchases','sales','payments','master','expenses','sreturns','preturns'];
+var COLOF={sale:'sales',purchase:'purchases',sreturn:'sreturns',preturn:'preturns'},LBL={sale:'Sale ',purchase:'Purchase bill ',sreturn:'Sale return ',preturn:'Purchase return '},TABOF={sale:['sell','sellNew'],purchase:['buy','buyNew'],sreturn:['sret','sretNew'],preturn:['pret','pretNew']};
+function isCus(ty){return ty==='sale'||ty==='sreturn'}
+var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[],sreturns:[],preturns:[]};
                  // {col: CollectionReference} once the shared db answers
 
 var ui={backupMsg:'',tab:'dash',sub:null,q:'',filter:'all',limit:100,kind:'sup',party:null,month:new Date().toLocaleDateString('en-CA').slice(0,7),mq:''};
-var TABS=[['dash','Home'],['stock','Stock'],['buy','Purchase'],['sell','Sale'],['ledger','Ledger'],['credit','Customer credit'],['exp','Expenses'],['master','Part master'],['data','Import / Export']];
+var TABS=[['dash','Home'],['stock','Stock'],['buy','Purchase'],['pret','Purchase return'],['sell','Sale'],['sret','Sale return'],['ledger','Ledger'],['credit','Customer credit'],['exp','Expenses'],['master','Part master'],['data','Import / Export']];
 
 /* ---------- helpers ---------- */
 function h(t,p){var e=document.createElement(t);p=p||{};for(var k in p){var v=p[k];
@@ -382,16 +385,20 @@ function supplierRows(name){var k=nameKey(name),rows=[];
     rows.push({date:b.date,ts:b.ts,ref:b.billNo,kind:'Bill',round:b.round,total:b.total,cash:b.cash,upi:b.upi,card:b.card||0,owe:b.total-b.cash-b.upi-(b.card||0),bill:b})});
   data.payments.filter(function(p){return p.party==='sup'&&nameKey(p.name)===k}).forEach(function(p){
     rows.push({date:p.date,ts:p.ts,ref:p.opening?'Opening balance':(p.note||'Payment'),kind:'Payment',round:0,total:0,cash:p.cash,upi:p.upi,card:p.card||0,owe:(p.opening||0)-(p.cash+p.upi+(p.card||0)),pay:p})});
+  data.preturns.filter(function(b){return nameKey(b.supplier)===k}).forEach(function(b){
+    rows.push({date:b.date,ts:b.ts,ref:'Return '+b.billNo,kind:'Return',round:b.round,total:b.total,cash:b.cash,upi:b.upi,card:b.card||0,owe:-(b.total-b.cash-b.upi-(b.card||0)),bill:b,btype:'preturn',neg:true})});
   return runBal(rows)}
 function customerRows(name){var k=nameKey(name),rows=[];
   data.sales.filter(function(b){return nameKey(b.customer)===k}).forEach(function(b){
     rows.push({date:b.date,ts:b.ts,ref:b.billNo,kind:'Bill',round:b.round,total:b.total,cash:b.cash,upi:b.upi,card:b.card||0,owe:b.total-b.cash-b.upi-(b.card||0),bill:b})});
   data.payments.filter(function(p){return p.party==='cus'&&nameKey(p.name)===k}).forEach(function(p){
     rows.push({date:p.date,ts:p.ts,ref:p.opening?'Opening balance':(p.note||'Payment'),kind:'Payment',round:0,total:0,cash:p.cash,upi:p.upi,card:p.card||0,owe:(p.opening||0)-(p.cash+p.upi+(p.card||0)),pay:p})});
+  data.sreturns.filter(function(b){return nameKey(b.customer)===k}).forEach(function(b){
+    rows.push({date:b.date,ts:b.ts,ref:'Return '+b.billNo,kind:'Return',round:b.round,total:b.total,cash:b.cash,upi:b.upi,card:b.card||0,owe:-(b.total-b.cash-b.upi-(b.card||0)),bill:b,btype:'sreturn',neg:true})});
   return runBal(rows)}
 function runBal(rows){rows.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0)});
   var s=0;rows.forEach(function(r){s=r2(s+r.owe);r.bal=s});return rows}
-function parties(kind){var src=kind==='sup'?data.purchases:data.sales,key=kind==='sup'?'supplier':'customer',seen={},out=[];
+function parties(kind){var src=kind==='sup'?data.purchases.concat(data.preturns):data.sales.concat(data.sreturns),key=kind==='sup'?'supplier':'customer',seen={},out=[];
   src.forEach(function(b){var n=(b[key]||'').trim();if(n&&!seen[nameKey(n)]){seen[nameKey(n)]=1;out.push(n)}});
   data.payments.forEach(function(p){if(p.party===kind&&p.name&&!seen[nameKey(p.name)]){seen[nameKey(p.name)]=1;out.push(p.name)}});
   return out.map(function(n){var r=kind==='sup'?supplierRows(n):customerRows(n);return {name:n,bal:r.length?r[r.length-1].bal:0,n:r.length}})}
@@ -405,8 +412,8 @@ function refreshCo(){var dl=document.getElementById('coList');if(!dl){dl=documen
   var seen={};data.parts.concat(data.master).forEach(function(x){var c=(x.company||'').trim();if(c)seen[c.toUpperCase()]=1});
   dl.textContent='';Object.keys(seen).sort().forEach(function(c){var o=document.createElement('option');o.value=c;dl.appendChild(o)})}
 function show(){refreshCo();buildNav();var m=document.getElementById('main');m.textContent='';
-  var v={dash:viewDash,stock:viewStock,buy:viewBuy,sell:viewSell,ledger:viewLedger,credit:viewCredit,exp:viewExp,master:viewMaster,data:viewData}[ui.tab];m.appendChild(v());window.scrollTo(0,0)}
-function refresh(){ if(ui.sub==='buyNew'||ui.sub==='sellNew')return; var y=window.scrollY;
+  var v={dash:viewDash,stock:viewStock,buy:viewBuy,sell:viewSell,ledger:viewLedger,credit:viewCredit,exp:viewExp,master:viewMaster,data:viewData,sret:function(){return billsView('sreturns','sreturn','sretNew','New sale return')},pret:function(){return billsView('preturns','preturn','pretNew','New purchase return')}}[ui.tab];m.appendChild(v());window.scrollTo(0,0)}
+function refresh(){ if(/New$/.test(ui.sub||''))return; var y=window.scrollY;
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&document.getElementById('main').contains(a))return; show();window.scrollTo(0,y)}
 
 /* ---------- modal ---------- */
@@ -436,6 +443,7 @@ function monthlyCard(){
   var keys=monthKeys(),agg={};keys.forEach(function(k){agg[k]={sale:0,buy:0,exp:0}});
   data.sales.forEach(function(b){var a=agg[b.date.slice(0,7)];if(a)a.sale+=b.total});
   data.purchases.forEach(function(b){var a=agg[b.date.slice(0,7)];if(a)a.buy+=b.total});
+  data.sreturns.forEach(function(b){var a=agg[b.date.slice(0,7)];if(a)a.sale-=b.total});data.preturns.forEach(function(b){var a=agg[b.date.slice(0,7)];if(a)a.buy-=b.total});
   data.expenses.forEach(function(e){var a=agg[e.date.slice(0,7)];if(a)a.exp+=Number(e.amount)||0});
   var cur=today().slice(0,7);if(!ui.sel||keys.indexOf(ui.sel)<0)ui.sel=keys.indexOf(cur)>=0?cur:keys[keys.length-1];
   var yr=h('select',{id:'rRange','aria-label':'Chart period'},h('option',{value:'12',text:'Last 12 months'}),yearsInData().map(function(y){return h('option',{value:y,text:'Year '+y})}));
@@ -465,6 +473,8 @@ function monthlyCard(){
 function fastCard(){
   var per=ui.fast||'30',cut=per==='all'?'':new Date(Date.now()-(+per)*86400000).toLocaleDateString('en-CA'),map={};
   data.sales.forEach(function(b){if(cut&&b.date<cut)return;b.lines.forEach(function(l){var k=l.partId||(up(l.partNo)+'|'+l.mrp),m=map[k]||(map[k]={partId:l.partId,partNo:l.partNo,name:l.name,company:l.company,mrp:l.mrp,qty:0,amt:0,bills:{}});m.qty+=l.qty;m.amt+=l.qty*l.rate;m.bills[b.id]=1})});
+  data.sreturns.forEach(function(b){if(cut&&b.date<cut)return;b.lines.forEach(function(l){var k=l.partId||(up(l.partNo)+'|'+l.mrp),m=map[k];if(m){m.qty-=l.qty;m.amt-=l.qty*l.rate}})});
+  Object.keys(map).forEach(function(k){if(map[k].qty<=0)delete map[k]});
   var arr=Object.keys(map).map(function(k){return map[k]}).sort(function(a,b){return b.qty-a.qty||(up(a.partNo)<up(b.partNo)?-1:1)}).slice(0,10),mx=arr.length?arr[0].qty:1;
   var chips=h('div',{class:'chips'});[['30','30 days'],['90','90 days'],['365','1 year'],['all','All time']].forEach(function(c){chips.appendChild(h('button',{class:'chip','aria-pressed':String(per===c[0]),text:c[1],onclick:function(){ui.fast=c[0];show()}}))});
   var list=arr.length?h('div',{class:'list'},arr.map(function(m,i){
@@ -476,16 +486,19 @@ function fastCard(){
   return h('div',{class:'sect'},h('div',{class:'stitle',text:'Fast moving parts'}),chips,list)}
 function viewDash(){
   var t=today(),mo=t.slice(0,7),sum=function(a,f){return a.reduce(function(s,x){return s+f(x)},0)};
-  var salesToday=sum(data.sales.filter(function(b){return b.date===t}),function(b){return b.total});
-  var salesMonth=sum(data.sales.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total});
-  var buyMonth=sum(data.purchases.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total});
-  var profitMonth=sum(data.sales.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return sum(b.lines,function(l){return l.qty*(l.rate-(l.cost||0))})});
+  var salesToday=sum(data.sales.filter(function(b){return b.date===t}),function(b){return b.total})-sum(data.sreturns.filter(function(b){return b.date===t}),function(b){return b.total});
+  var salesMonth=sum(data.sales.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total})-sum(data.sreturns.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total});
+  var buyMonth=sum(data.purchases.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total})-sum(data.preturns.filter(function(b){return b.date.slice(0,7)===mo}),function(b){return b.total});
+  var pl=function(b){return sum(b.lines,function(l){return l.qty*(l.rate-(l.cost||0))})};
+  var profitMonth=sum(data.sales.filter(function(b){return b.date.slice(0,7)===mo}),pl)-sum(data.sreturns.filter(function(b){return b.date.slice(0,7)===mo}),pl);
   var expMonth=sum(data.expenses.filter(function(e){return e.date.slice(0,7)===mo}),function(e){return e.amount});
   var stockVal=sum(data.parts,function(p){return p.qty*p.cost});
   var low=data.parts.filter(isLow).length,dead=data.parts.filter(isDead).length;
   var rec=sum(parties('cus'),function(p){return p.bal>0?p.bal:0}),pay=sum(parties('sup'),function(p){return p.bal>0?p.bal:0});
   var net=profitMonth-expMonth,root=h('div',{class:'wrap'});
   root.appendChild(pageHead('OVERVIEW','Dashboard'));
+  root.appendChild(h('div',{class:'quick'},[['New sale','sell','sellNew','q-sale'],['New purchase','buy','buyNew','q-buy'],['Sale return','sret','sretNew','q-ret'],['Purchase return','pret','pretNew','q-ret']].map(function(x){
+    return h('button',{type:'button',class:'qbtn '+x[3],text:x[0],onclick:function(){ui.tab=x[1];ui.sub=x[2];ui.edit=null;ui.party=null;show()}})})));
   root.appendChild(section('Today and this month',[kpi('Sales today',money(salesToday),'hot'),kpi('Sales (month)',money(salesMonth)),kpi('Purchases (month)',money(buyMonth)),
     kpi('Gross profit',money(profitMonth)),kpi('Expenses',money(expMonth)),kpi('Net profit',money(net),net<0?'bad':'')]));
   root.appendChild(monthlyCard());
@@ -562,43 +575,43 @@ function openPacket(p){
 function payPill(b){var paid=b.cash+b.upi+(b.card||0),credit=r2(b.total-paid);
   if(credit>0.005)return h('span',{class:'pill p-warn',text:(paid>0?'Part paid · ':'Credit · ')+money(credit)+' due'});
   var kinds=[b.cash>0?'Cash':'',b.upi>0?'UPI':'',(b.card||0)>0?'Card':''].filter(Boolean);return h('span',{class:'pill p-ok',text:'Paid · '+(kinds.length>1?'Mixed':kinds[0]||'Cash')})}
-function billRow(b,type){var who=type==='sale'?(b.customer||'Walk-in')+(b.shop?' · '+b.shop:''):b.supplier;
+function billRow(b,type){var who=isCus(type)?(b.customer||'Walk-in')+(b.shop?' · '+b.shop:''):b.supplier;
   return h('button',{class:'row',onclick:function(){billDialog(b,type)}},
     h('div',{style:'min-width:0'},h('div',{class:'pn',text:who}),
-      h('div',{class:'meta ell',text:(type==='sale'?'Sale ':'Bill ')+b.billNo}),h('div',{class:'meta ell',text:fmtDate(b.date)+' · '+b.lines.length+(b.lines.length===1?' item':' items')})),
-    h('div',{class:'right'},h('div',{class:'big',text:money(b.total)}),payPill(b)))}
+      h('div',{class:'meta ell',text:(type==='sale'?'Sale ':type==='purchase'?'Bill ':LBL[type])+b.billNo}),h('div',{class:'meta ell',text:fmtDate(b.date)+' · '+b.lines.length+(b.lines.length===1?' item':' items')})),
+    h('div',{class:'right'},h('div',{class:'big',text:money(b.total)}),(type==='sreturn'||type==='preturn')?h('span',{class:'pill p-ok',text:'Refund '+money(b.cash+b.upi+(b.card||0))+(r2(b.total-b.cash-b.upi-(b.card||0))>0.005?' · ledger '+money(r2(b.total-b.cash-b.upi-(b.card||0))):'')}):payPill(b)))}
 function viewBuy(){return billsView('purchases','purchase','buyNew','New bill')}
 function viewSell(){return billsView('sales','sale','sellNew','New sale')}
 function billsView(col,type,sub,btn){
   if(ui.sub===sub)return entryForm(type,ui.edit);
-  var sale=type==='sale',root=h('div',{class:'wrap'});
-  root.appendChild(pageHead(sale?'SALES':'PURCHASES',sale?'Sale Bills':'Purchase Bills',h('button',{class:'btn',text:'+ '+btn,onclick:function(){ui.sub=sub;show()}})));
+  var sale=type==='sale',HD={sale:['SALES','Sale Bills'],purchase:['PURCHASES','Purchase Bills'],sreturn:['RETURNS','Sale Returns'],preturn:['RETURNS','Purchase Returns']}[type],root=h('div',{class:'wrap'});
+  root.appendChild(pageHead(HD[0],HD[1],h('button',{class:'btn',text:'+ '+btn,onclick:function(){ui.sub=sub;show()}})));
   var bills=data[col].slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts}).slice(0,150);
   root.appendChild(h('div',{class:'meta',text:data[col].length+' bills'}));
-  root.appendChild(h('div',{class:'list'},bills.length?bills.map(function(b){return billRow(b,type)}):h('div',{class:'empty',text:sale?'No sales yet. Tap + New sale to make the first bill.':'No purchase bills yet. Old bills can be entered with their original dates.'})));
+  root.appendChild(h('div',{class:'list'},bills.length?bills.map(function(b){return billRow(b,type)}):h('div',{class:'empty',text:sale?'No sales yet. Tap + New sale to make the first bill.':type==='purchase'?'No purchase bills yet. Old bills can be entered with their original dates.':'No returns yet. Tap + to record one.'})));
   if(data[col].length>150)root.appendChild(h('div',{class:'meta',text:'Showing the latest 150 bills. Older bills are in the Ledger.'}));
   return root}
 
 function billDialog(b,type){
   var tbl=h('table',{},h('thead',{},h('tr',{},h('th',{text:'#'}),h('th',{class:'l',text:'Part'}),h('th',{text:'Qty'}),h('th',{text:'MRP'}),h('th',{text:'Disc %'}),h('th',{text:'Rate'}),h('th',{text:'Amount'}))),
     h('tbody',{},b.lines.map(function(l,li){return h('tr',{},h('td',{text:String(li+1)}),h('td',{class:'l'},h('b',{text:l.partNo}),h('div',{class:'meta',text:(l.company?l.company+' · ':'')+l.name})),h('td',{text:num(l.qty)}),h('td',{text:l.mrp?money(l.mrp):'-'}),h('td',{text:l.mrp?num(l.disc):'-'}),h('td',{text:money(l.rate)}),h('td',{text:money(r2(l.qty*l.rate))}))})));
-  var who=type==='sale'?(b.customer||'Walk-in'):b.supplier;
-  var body=h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:fmtDate(b.date)+' · '+who+(type==='sale'&&b.shop?' ('+b.shop+')':'')+(b.phone?' · '+b.phone:'')+(b.mode?' · '+b.mode:'')}),b.remarks?h('div',{class:'meta',text:'Remarks: '+b.remarks}):null,h('div',{class:'scroll'},tbl),
+  var who=isCus(type)?(b.customer||'Walk-in'):b.supplier,ret=type==='sreturn'||type==='preturn';
+  var body=h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:fmtDate(b.date)+' · '+who+(isCus(type)&&b.shop?' ('+b.shop+')':'')+(b.phone?' · '+b.phone:'')+(b.mode?' · '+b.mode:'')}),b.remarks?h('div',{class:'meta',text:'Remarks: '+b.remarks}):null,h('div',{class:'scroll'},tbl),
     h('div',{class:'tlist'},
       h('div',{class:'trow'},h('span',{text:'Subtotal'}),h('b',{text:money(b.sub)})),h('div',{class:'trow'},h('span',{text:'Round off'}),h('b',{text:money(b.round)})),
       h('div',{class:'trow grand'},h('span',{text:'Total'}),h('b',{text:money(b.total)})),
-      h('div',{class:'trow'},h('span',{text:'Paid cash'}),h('b',{text:money(b.cash)})),h('div',{class:'trow'},h('span',{text:'Paid UPI'}),h('b',{text:money(b.upi)})),h('div',{class:'trow'},h('span',{text:'Paid card'}),h('b',{text:money(b.card||0)})),
-      h('div',{class:'trow'},h('span',{text:'Credit'}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
-  modal((type==='sale'?'Sale ':'Purchase bill ')+b.billNo,body,[
-    twoTap('Delete bill and undo stock',function(){deleteBill(b,type)}),h('button',{class:'btn',text:'Edit bill',onclick:function(){closeModal();ui.edit=b;ui.tab=type==='sale'?'sell':'buy';ui.sub=type==='sale'?'sellNew':'buyNew';ui.party=null;show()}}),h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
+      h('div',{class:'trow'},h('span',{text:ret?'Refund cash':'Paid cash'}),h('b',{text:money(b.cash)})),h('div',{class:'trow'},h('span',{text:ret?'Refund UPI':'Paid UPI'}),h('b',{text:money(b.upi)})),h('div',{class:'trow'},h('span',{text:ret?'Refund card':'Paid card'}),h('b',{text:money(b.card||0)})),
+      h('div',{class:'trow'},h('span',{text:ret?'Adjusted in ledger':'Credit'}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
+  modal(LBL[type]+b.billNo,body,[
+    twoTap('Delete bill and undo stock',function(){deleteBill(b,type)}),h('button',{class:'btn',text:'Edit bill',onclick:function(){closeModal();ui.edit=b;ui.tab=TABOF[type][0];ui.sub=TABOF[type][1];ui.party=null;show()}}),h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 function reverseBill(b,type,keepNeg){
   b.lines.forEach(function(l){var p=data.parts.find(function(x){return x.id===l.partId});if(!p)return;
-    var nq=r2(p.qty+(type==='sale'?l.qty:-l.qty)),o={qty:keepNeg?nq:Math.max(0,nq)};
-    if(type!=='sale'&&p.qty-l.qty>0.0001&&l.rate>=0)o.cost=r2(Math.max(0,(p.qty*p.cost-l.qty*l.rate)/(p.qty-l.qty)));
+    var nq=r2(p.qty+((type==='sale'||type==='preturn')?l.qty:-l.qty)),o={qty:keepNeg?nq:Math.max(0,nq)};
+    if(type==='purchase'&&p.qty-l.qty>0.0001&&l.rate>=0)o.cost=r2(Math.max(0,(p.qty*p.cost-l.qty*l.rate)/(p.qty-l.qty)));
     put('parts',Object.assign({},p,o))})}
 function deleteBill(b,type){
   reverseBill(b,type);
-  del(type==='sale'?'sales':'purchases',b.id);closeModal();show()}
+  del(COLOF[type],b.id);closeModal();show()}
 
 
 /* ---------- Entry form (purchase and sale) ---------- */
@@ -655,13 +668,13 @@ function chooseDialog(list,cb){
     [h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 
 function entryForm(type,E){
-  E=E||null;var sale=type==='sale',lines=[],manualRound=false,manualPay=false,upiTouched=false,cashTouched=false,creditSet=0;
-  function saleNoFor(iso){var d=String(iso||today()).split('-'),pre='TSA/'+d[2]+d[1]+d[0].slice(2)+'-',m=0;
-    data.sales.forEach(function(b){var s=String(b.billNo||'');if(s.indexOf(pre)===0&&!(E&&b.id===E.id)){var n=parseInt(s.slice(pre.length),10);if(n>m)m=n}});
+  E=E||null;var ret=type==='sreturn'||type==='preturn',sale=type==='sale'||type==='sreturn',COL=COLOF[type],lines=[],manualRound=false,manualPay=false,upiTouched=false,cashTouched=false,creditSet=0;
+  function saleNoFor(iso){var d=String(iso||today()).split('-'),pre=(ret?'TSR/':'TSA/')+d[2]+d[1]+d[0].slice(2)+'-',m=0;
+    data[COL].forEach(function(b){var s=String(b.billNo||'');if(s.indexOf(pre)===0&&!(E&&b.id===E.id)){var n=parseInt(s.slice(pre.length),10);if(n>m)m=n}});
     return pre+String(m+1).padStart(3,'0')}
   var nextNo=sale?saleNoFor(today()):'',noAuto=!E;
   var modes=sale?['Cash','UPI','Cash + UPI','Credit']:['Credit','Cash','UPI','Cash + UPI'];
-  var f={date:inp('eDate','date',today()),no:inp('eNo','text',nextNo,{placeholder:sale?'TSA/171226-001':'P-2026-001'}),
+  var f={date:inp('eDate','date',today()),no:inp('eNo','text',nextNo,{placeholder:sale?(ret?'TSR/171226-001':'TSA/171226-001'):(ret?'PR-001':'P-2026-001')}),
     who:inp('eWho','text','',{placeholder:sale?'Customer name':'Supplier name',list:'whoList',autocomplete:'off'}),
     phone:inp('ePh','tel','',{placeholder:'Phone'}),shop:inp('eShop','text','',{placeholder:'Shop name (optional)'}),
     mode:h('select',{id:'eMode'},modes.map(function(x){return h('option',{value:x,text:x})})),
@@ -672,7 +685,7 @@ function entryForm(type,E){
   var noWarn=h('div',{class:'dupwarn',hidden:true,role:'alert'});
   function checkNo(){var v=f.no.value.trim();if(!v){noWarn.hidden=true;return}
     var who=nameKey(f.who.value);
-    var hit=(sale?data.sales:data.purchases).find(function(b){return !(E&&b.id===E.id)&&String(b.billNo).toLowerCase()===v.toLowerCase()&&(sale||!who||nameKey(b.supplier)===who)});
+    var hit=data[COL].find(function(b){return !(E&&b.id===E.id)&&String(b.billNo).toLowerCase()===v.toLowerCase()&&(sale||!who||nameKey(b.supplier)===who)});
     if(hit){noWarn.textContent='Bill number '+hit.billNo+' already exists ('+(sale?(hit.customer||'Walk-in'):hit.supplier)+', '+fmtDate(hit.date)+', '+money(hit.total)+'). Use a different number.';noWarn.hidden=false}else noWarn.hidden=true}
   f.no.addEventListener('input',function(){noAuto=false});
   if(sale)f.date.addEventListener('input',function(){if(noAuto&&f.date.value){f.no.value=saleNoFor(f.date.value);checkNo()}});
@@ -683,7 +696,7 @@ function entryForm(type,E){
   var err=h('div',{class:'err',hidden:true}),hint=h('div',{class:'meta',style:'text-align:center;min-height:1.2em'});
   var T={sub:h('b'),total:h('b'),bal:h('b',{class:'bal'})};
   f.card=inp('eCard','number',E&&E.card?E.card:'',{min:0,step:'any',inputmode:'decimal'});f.credit=inp('eCredit','number','',{min:0,step:'any',inputmode:'decimal',readonly:'readonly',placeholder:'Auto',tabindex:'-1'});
-  var payGrid=h('div',{class:'paygrid'},[['Cash',f.cash],['UPI',f.upi],['Card',f.card],['Credit',f.credit]].map(function(x){return h('label',{},x[0],x[1])}));
+  var payGrid=h('div',{class:'paygrid'},(ret?[['Refund cash',f.cash],['Refund UPI',f.upi],['Refund card',f.card],['Adjust in ledger',f.credit]]:[['Cash',f.cash],['UPI',f.upi],['Card',f.card],['Credit',f.credit]]).map(function(x){return h('label',{},x[0],x[1])}));
   function paidSum(){return (Number(f.cash.value)||0)+(Number(f.upi.value)||0)+(Number(f.card.value)||0)}
   function calc(){var sub=r2(lines.reduce(function(s,l){return s+l.qty*l.rate},0));
     if(!manualRound)f.round.value=r2(Math.round(sub)-sub);
@@ -780,36 +793,39 @@ function entryForm(type,E){
     if(!sale&&!who)return bad('Enter the supplier name.');
     if(!f.no.value.trim())return bad('Enter the bill number.');if(!f.date.value)return bad('Enter a valid bill date as DD/MM/YYYY, for example 25/05/2025.');
     if(!ls.length)return bad('Add at least one item.');
-    var need={},back={};if(E&&sale)E.lines.forEach(function(l){back[l.partId]=(back[l.partId]||0)+l.qty});
+    var need={},back={};if(E&&(type==='sale'||type==='preturn'))E.lines.forEach(function(l){back[l.partId]=(back[l.partId]||0)+l.qty});
     for(var i=0;i<ls.length;i++){var l=ls[i],n='Item '+(i+1)+': ';
       if(!(l.qty>0))return bad(n+'enter a quantity above zero.');
-      if(sale){if(!l.partId)return bad(n+'pick the part from stock. Type the part number and press Enter, or tap the search icon.');need[l.partId]=(need[l.partId]||0)+l.qty}
-      else if(!l.partNo.trim()||!l.name.trim())return bad(n+'enter the part number and part name.')}
-    if(sale)for(var id in need){var sp=data.parts.find(function(x){return x.id===id});var av=(sp?sp.qty:0)+(back[id]||0);if(!sp||need[id]>av)return bad((sp?sp.partNo:'Part')+': only '+num(av)+' in stock.')}
-    if(E&&!sale){var delta={};E.lines.forEach(function(l){delta[l.partId]=(delta[l.partId]||0)-l.qty});
+      if(sale){if(!l.partId)return bad(n+'pick the part from stock. Type the part number and press Enter, or tap the search icon.');if(type==='sale')need[l.partId]=(need[l.partId]||0)+l.qty}
+      else if(!l.partNo.trim()||!l.name.trim())return bad(n+'enter the part number and part name.');
+      else if(type==='preturn'){var fp0=findPart(l.partNo,l.mrp);if(!fp0)return bad(n+'this part with this MRP is not in stock, so it cannot be returned.');l.partId=fp0.id;need[fp0.id]=(need[fp0.id]||0)+l.qty}}
+    if(type==='sale'||type==='preturn')for(var id in need){var sp=data.parts.find(function(x){return x.id===id});var av=(sp?sp.qty:0)+(back[id]||0);if(!sp||need[id]>av)return bad((sp?sp.partNo:'Part')+': only '+num(av)+' in stock.')}
+    if(E&&(type==='purchase'||type==='sreturn')){var delta={};E.lines.forEach(function(l){delta[l.partId]=(delta[l.partId]||0)-l.qty});
       ls.forEach(function(l){var fp=findPart(l.partNo,l.mrp),id=fp?fp.id:(l.partId||'');if(id)delta[id]=(delta[id]||0)+l.qty});
       for(var pid in delta){var pp=data.parts.find(function(x){return x.id===pid});if(pp&&pp.qty+delta[pid]<-0.0001)return bad(pp.partNo+': '+num(-delta[pid])+' pieces cannot be removed because they are already sold. Stock would go below zero.')}}
     if(cash+upi+card>t.total+0.005)return bad('The amount paid is more than the grand total.');
     if(credit>0.005&&!who)return bad('Enter the '+(sale?'customer':'supplier')+' name so the credit is tracked.');
-    var dupNo=(sale?data.sales:data.purchases).some(function(b){return !(E&&b.id===E.id)&&String(b.billNo)===f.no.value.trim()&&(sale||nameKey(b.supplier)===nameKey(who))});
+    var dupNo=data[COL].some(function(b){return !(E&&b.id===E.id)&&String(b.billNo)===f.no.value.trim()&&(sale||nameKey(b.supplier)===nameKey(who))});
     if(dupNo)return bad('Bill number '+f.no.value.trim()+' is already saved'+(sale?'.':' for this supplier.'));
     if(E)reverseBill(E,type,true);
-    var bill={id:E?E.id:uid(sale?'s':'b'),ts:E?E.ts:Date.now(),date:f.date.value,billNo:f.no.value.trim(),phone:f.phone.value.trim(),remarks:f.rem.value.trim(),sub:t.sub,round:Number(f.round.value)||0,total:t.total,cash:cash,upi:upi,card:card,
+    var bill={id:E?E.id:uid({sale:'s',purchase:'b',sreturn:'sr',preturn:'pr'}[type]),ts:E?E.ts:Date.now(),date:f.date.value,billNo:f.no.value.trim(),phone:f.phone.value.trim(),remarks:f.rem.value.trim(),sub:t.sub,round:Number(f.round.value)||0,total:t.total,cash:cash,upi:upi,card:card,
       lines:ls.map(function(l){return {partId:l.partId||'',partNo:l.partNo.trim(),name:l.name.trim(),company:(l.company||'').trim(),mrp:l.mrp||0,qty:l.qty,disc:l.mrp?Number(l.disc)||0:0,rate:l.rate,cost:l.cost||0}})};
     if(sale){bill.customer=who;bill.shop=f.shop.value.trim()}else bill.supplier=who;
     bill.lines.forEach(function(l){
-      if(sale){var p=data.parts.find(function(x){return x.id===l.partId});put('parts',Object.assign({},p,{qty:r2(p.qty-l.qty),lastSold:(p.lastSold&&p.lastSold>bill.date)?p.lastSold:bill.date}))}
+      if(type==='sale'){var p=data.parts.find(function(x){return x.id===l.partId});put('parts',Object.assign({},p,{qty:r2(p.qty-l.qty),lastSold:(p.lastSold&&p.lastSold>bill.date)?p.lastSold:bill.date}))}
+      else if(type==='sreturn'){var p3=data.parts.find(function(x){return x.id===l.partId});if(p3)put('parts',Object.assign({},p3,{qty:r2(p3.qty+l.qty)}))}
+      else if(type==='preturn'){var p4=data.parts.find(function(x){return x.id===l.partId});if(p4)put('parts',Object.assign({},p4,{qty:r2(p4.qty-l.qty)}))}
       else{var p2=findPart(l.partNo,l.mrp);
         if(p2){var q=p2.qty+l.qty;put('parts',Object.assign({},p2,{qty:r2(q),cost:r2(q>0?(Math.max(0,p2.qty)*p2.cost+l.qty*l.rate)/(Math.max(0,p2.qty)+l.qty):l.rate),name:p2.name||l.name,company:p2.company||l.company||''}))}
         else{var np={id:uid('p'),partNo:l.partNo,name:l.name,mrp:l.mrp,fit:(masterFor(l.partNo,l.mrp)||{}).fit||'',company:l.company||(masterFor(l.partNo,l.mrp)||{}).company||'',qty:l.qty,min:2,cost:l.rate,added:bill.date};put('parts',np)}
         l.partId=(findPart(l.partNo,l.mrp)||{}).id||'';
         if(!data.master.some(function(x){return up(x.partNo)===up(l.partNo)&&(Number(x.mrp)||0)===(Number(l.mrp)||0)}))
           put('master',{id:uid('m'),partNo:l.partNo,name:l.name,mrp:l.mrp||0,fit:(findPart(l.partNo,l.mrp)||{}).fit||'',company:l.company||(findPart(l.partNo,l.mrp)||{}).company||''})}});
-    put(sale?'sales':'purchases',bill);ui.sub=null;ui.edit=null;show()}
+    put(COL,bill);ui.sub=null;ui.edit=null;show()}
   function cancel(){ui.sub=null;ui.edit=null;show()}
 
   var heads=sale?['S.No','Part number','Part name','Company','Stock','Qty','MRP (₹)','Disc (%)','Net rate','Amount','']:['S.No','Part number','Part name','Company','Qty','MRP (₹)','Disc (%)','Net rate','Amount',''];
-  var word=sale?'Sale':'Purchase';
+  var word={sale:'Sale',purchase:'Purchase',sreturn:'Sale Return',preturn:'Purchase Return'}[type];
   var root=h('div',{class:'wrap'},
     h('div',{class:'ehead'},h('div',{},h('div',{class:'eyebrow',text:(E?'EDIT ':'NEW ')+word.toUpperCase()}),h('div',{class:'etitle',text:E?'Edit '+word+' '+E.billNo:word+' Entry'})),h('button',{class:'xbtn',type:'button','aria-label':'Close',text:'×',onclick:cancel})),
     ecard('doc','Bill Details',h('div',{class:'g2'},
@@ -823,7 +839,7 @@ function entryForm(type,E){
       h('div',{class:'trow'},h('span',{text:'Subtotal'}),T.sub),h('div',{class:'trow'},h('span',{text:'Round Off'}),roundBox),
       h('div',{class:'trow grand'},h('span',{text:'Grand Total'}),T.total)),
       h('div',{class:'stitle',text:'Payment'}),payGrid,
-      h('div',{class:'meta',text:sale?'Whatever is not paid goes to Credit and is added to the customer ledger.':'Whatever is not paid goes to Credit and is added to the supplier ledger.'}))),
+      h('div',{class:'meta',text:ret?(sale?'Enter the money you give back. The rest is deducted from what the customer owes you.':'Enter the money the supplier gives back. The rest is deducted from what you owe the supplier.'):(sale?'Whatever is not paid goes to Credit and is added to the customer ledger.':'Whatever is not paid goes to Credit and is added to the supplier ledger.')}))),
     err,
     h('div',{class:'efoot'},h('button',{class:'btn ghost',type:'button',text:'Cancel',onclick:cancel}),h('button',{class:'btn save',type:'button',onclick:save},icon('save',18),E?' Save changes':' Save '+word)));
   if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l))});else addRow();
@@ -849,11 +865,11 @@ function partyView(){
   root.appendChild(pageHead(kind==='sup'?'SUPPLIER LEDGER':'CUSTOMER LEDGER',ui.party,h('button',{class:'btn',text:kind==='sup'?'+ Payment made':'+ Payment received',onclick:function(){payDialog(kind,ui.party)}}),back));
   var pv=null;if(kind==='cus'){pv={name:ui.party,phone:custPhone(ui.party),shop:custShop(ui.party),since:dueSince(rows),bal:rows.length?rows[rows.length-1].bal:0};
     root.appendChild(h('div',{class:'bar',style:'justify-content:space-between'},h('div',{class:'meta',text:(pv.shop?pv.shop+' · ':'')+(pv.phone||'No phone')}),pv.bal>0.005?waBtn(pv):null))}
-  var billed=rows.reduce(function(s,r){return s+(r.bill?r.total:((r.pay&&r.pay.opening)||0))},0),paid=rows.reduce(function(s,r){return s+r.cash+r.upi+(r.card||0)},0),bal=rows.length?rows[rows.length-1].bal:0;
+  var billed=rows.reduce(function(s,r){return s+(r.bill?(r.neg?-r.total:r.total):((r.pay&&r.pay.opening)||0))},0),paid=rows.reduce(function(s,r){return s+(r.neg?-1:1)*(r.cash+r.upi+(r.card||0))},0),bal=rows.length?rows[rows.length-1].bal:0;
   root.appendChild(h('div',{class:'grid n3'},kpi('Billed',money(billed)),kpi('Paid',money(paid)),kpi(kind==='sup'?'You owe':'They owe',money(bal),bal>0.005?'hot':'')));
   var tbl=h('table',{},h('thead',{},h('tr',{},h('th',{class:'l',text:'Date'}),h('th',{class:'l',text:'Bill / note'}),h('th',{text:'Cash'}),h('th',{text:'UPI'}),h('th',{text:'Card'}),h('th',{text:'Round off'}),h('th',{text:'Total'}),h('th',{text:'Balance'}))),
     h('tbody',{},rows.map(function(r){var tr=h('tr',{style:'cursor:pointer'},h('td',{class:'l',text:fmtDate(r.date)}),h('td',{class:'l',text:(r.kind==='Bill'?'Bill ':'')+r.ref}),h('td',{text:money(r.cash)}),h('td',{text:money(r.upi)}),h('td',{text:money(r.card||0)}),h('td',{text:r.bill?money(r.round):'-'}),h('td',{text:r.bill?money(r.total):'-'}),h('td',{text:money(r.bal)}));
-      if(r.bill)tr.onclick=function(){billDialog(r.bill,kind==='sup'?'purchase':'sale')};
+      if(r.bill)tr.onclick=function(){billDialog(r.bill,r.btype||(kind==='sup'?'purchase':'sale'))};
       else tr.onclick=function(){twoTapDialog(r.pay)};return tr})));
   tbl.style.minWidth='700px';root.appendChild(h('div',{class:'items'},rows.length?tbl:h('div',{class:'empty',text:'No entries yet.'})));
   if(rows.length)root.appendChild(h('div',{class:'swipe',text:'↔  Swipe horizontally to view remaining columns. Tap a row to open it.'}));
@@ -1121,6 +1137,7 @@ function exportSheets(){
     {name:'Part master',rows:[['Part number','Part name','Company','MRP','Make / Model fitment']].concat(d.master.slice().sort(function(a,b){return up(a.partNo)<up(b.partNo)?-1:1}).map(function(x){return [x.partNo,x.name,x.company||'',x.mrp,x.fit||'']}))},
     {name:'Purchase bills',rows:bills(d.purchases,'Supplier')},{name:'Purchase items',rows:items(d.purchases,'Supplier')},
     {name:'Sale bills',rows:bills(d.sales,'Customer')},{name:'Sale items',rows:items(d.sales,'Customer')},
+    {name:'Sale returns',rows:bills(d.sreturns,'Customer')},{name:'Sale return items',rows:items(d.sreturns,'Customer')},{name:'Purchase returns',rows:bills(d.preturns,'Supplier')},{name:'Purchase return items',rows:items(d.preturns,'Supplier')},
     {name:'Payments',rows:[['Date','Type','Party','Cash','UPI','Card','Opening balance','Note']].concat(d.payments.slice().sort(byDate).map(function(p){return [fmtDate(p.date),p.party==='sup'?'Paid to supplier':'Received from customer',p.name,p.cash,p.upi,p.card||0,p.opening||0,p.note||'']}))},
     {name:'Expenses',rows:[['Date','Category','Amount','Paid by','Note']].concat(d.expenses.slice().sort(byDate).map(function(e){return [fmtDate(e.date),e.category,e.amount,e.mode,e.note||'']}))}]}
 function saveFile(name,payload,okMsg){
@@ -1147,7 +1164,7 @@ function restoreFrom(file){
     if(!o||o.app!=='truespare-shop'||!o.data){ui.backupMsg='That file is not a TrueSpare backup. Choose the .json file you downloaded from Backup.';show();return}
     var counts=COLS.map(function(c){return [c,Array.isArray(o.data[c])?o.data[c].length:0]}),total=counts.reduce(function(s,x){return s+x[1]},0);
     if(!total){ui.backupMsg='The backup file has no records.';show();return}
-    var names={parts:'Stock parts',purchases:'Purchase bills',sales:'Sale bills',payments:'Payments',master:'Part master',expenses:'Expenses'};
+    var names={parts:'Stock parts',purchases:'Purchase bills',sales:'Sale bills',payments:'Payments',master:'Part master',expenses:'Expenses',sreturns:'Sale returns',preturns:'Purchase returns'};
     modal('Restore backup',h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:'Backup taken '+(o.exportedAt?o.exportedAt.slice(0,10).split('-').reverse().join('/'):'on an unknown date')+'. Records with the same id are overwritten. Nothing is deleted.'}),
       h('div',{class:'tlist'},counts.map(function(x){return h('div',{class:'trow'},h('span',{text:names[x[0]]}),h('b',{text:String(x[1])}))}))),
       [h('button',{class:'btn ghost',text:'Cancel',onclick:closeModal}),h('button',{class:'btn',text:'Restore '+total+' records',onclick:function(){
