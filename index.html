@@ -745,7 +745,7 @@ function entryForm(type,E){
     bdp:inp('eBdp','number','',{min:0,step:'any',inputmode:'decimal',placeholder:'%','aria-label':'Bill discount percent'}),bda:inp('eBda','number','',{min:0,step:'any',inputmode:'decimal',placeholder:'₹','aria-label':'Bill discount amount'})};
   if(E){f.date.value=E.date;f.no.value=E.billNo;f.who.value=(sale?E.customer:E.supplier)||'';f.phone.value=E.phone||'';f.shop.value=E.shop||'';f.rem.value=E.remarks||'';f.round.value=E.round||0;manualRound=true;
     f.cash.value=E.cash||'';f.upi.value=E.upi||'';cashTouched=true;
-    if(isSale){ctype=(E.ctype==='mech'||(!E.ctype&&E.lines.some(function(l){return l.disc>0})))?'mech':'retail';ctTouched=true;if(E.billDisc>0){f.bda.value=E.billDisc;f.bdp.value=E.billDiscPct||'';bdLast='a'}}}
+    if(isSale){if(E.billDisc>0){f.bda.value=E.billDisc;f.bdp.value=E.billDiscPct||'';bdLast='a'}}}
   var noWarn=h('div',{class:'dupwarn',hidden:true,role:'alert'});
   function checkNo(){var v=f.no.value.trim();if(!v){noWarn.hidden=true;return}
     var who=nameKey(f.who.value);
@@ -754,7 +754,7 @@ function entryForm(type,E){
   f.no.addEventListener('input',function(){noAuto=false});
   if(sale)f.date.addEventListener('input',function(){if(noAuto&&f.date.value){f.no.value=saleNoFor(f.date.value);checkNo()}});
   f.no.addEventListener('input',checkNo);f.who.addEventListener('input',checkNo);
-  if(sale){var fillCust=function(){var n=f.who.value.trim();if(!n)return;if(isSale&&!ctTouched&&!E){var ct=custType(n);if(ct&&ct!==ctype)setCt(ct,true)}if(!f.phone.value)f.phone.value=custPhone(n)||'';if(!f.shop.value)f.shop.value=custShop(n)||''};f.who.addEventListener('change',fillCust);f.who.addEventListener('blur',fillCust)}
+  if(sale){var fillCust=function(){var n=f.who.value.trim();if(!n)return;if(!f.phone.value)f.phone.value=custPhone(n)||'';if(!f.shop.value)f.shop.value=custShop(n)||''};f.who.addEventListener('change',fillCust);f.who.addEventListener('blur',fillCust)}
   setTimeout(checkNo,0);
   var dl=h('datalist',{id:'whoList'},parties(sale?'cus':'sup').map(function(p){return h('option',{value:p.name})}));
   var err=h('div',{class:'err',hidden:true}),hint=h('div',{class:'meta',style:'text-align:center;min-height:1.2em'});
@@ -770,7 +770,7 @@ function entryForm(type,E){
     if(!manualRound)f.round.value=r2(Math.round(sub)-sub);
     var total=r2(sub+(Number(f.round.value)||0));
     var cr=r2(total-paidSum());f.credit.value=(cr>0.005&&paidSum()>0.005)?cr:'';
-    T.sub.textContent=money(gross);T.total.textContent=money(total);T2.net.textContent=money(sub);
+    T.sub.textContent=money(gross);T.total.textContent=money(total);T2.net.textContent=money(sub);netRow.hidden=!(isSale&&da>0);
     var w=[];
     if(isSale){var fac=gross?(gross-da)/gross:1,nl=0,cost=0,hasCost=false;
       lines.forEach(function(l){var low=l.cost>0&&l.rate>0&&l.rate*fac<l.cost-0.005;if(low)nl++;if(l.el)l.el.classList.toggle('loss',!!low);if(l.partId&&l.cost>0){cost+=l.qty*l.cost;hasCost=true}});
@@ -887,7 +887,7 @@ function entryForm(type,E){
     if(spread){var ss=0;outL.forEach(function(o){ss+=r2(o.qty*o.rate)});var dif=r2(t.sub-ss);if(dif){var lo=outL[outL.length-1];lo.rate=Math.round((lo.rate+dif/lo.qty)*10000)/10000;lo.disc=lo.mrp?r2((1-lo.rate/lo.mrp)*100):0}}
     var bill={id:E?E.id:uid({sale:'s',purchase:'b',sreturn:'sr',preturn:'pr'}[type]),ts:E?E.ts:Date.now(),date:f.date.value,billNo:f.no.value.trim(),phone:f.phone.value.trim(),remarks:f.rem.value.trim(),sub:t.sub,round:Number(f.round.value)||0,total:t.total,cash:cash,upi:upi,card:card,
       lines:outL};
-    if(isSale){bill.ctype=ctype;if(spread){bill.billDisc=t.da;bill.billDiscPct=r2(t.da/t.gross*100);bill.gross=t.gross}}
+    if(isSale){if(spread){bill.billDisc=t.da;bill.billDiscPct=r2(t.da/t.gross*100);bill.gross=t.gross}}
     if(sale){bill.customer=who;bill.shop=f.shop.value.trim()}else bill.supplier=who;
     bill.lines.forEach(function(l){
       if(type==='sale'){var p=data.parts.find(function(x){return x.id===l.partId});put('parts',Object.assign({},p,{qty:r2(p.qty-l.qty),lastSold:(p.lastSold&&p.lastSold>bill.date)?p.lastSold:bill.date}))}
@@ -905,10 +905,10 @@ function entryForm(type,E){
   f.bdp.oninput=function(){bdLast='p';calc()};f.bda.oninput=function(){bdLast='a';calc()};
   var bdRow=h('div',{class:'trow',hidden:true},h('span',{text:'Bill discount'}),h('div',{class:'bdbox'},f.bdp,f.bda)),netRow=h('div',{class:'trow',hidden:true},h('span',{text:'After discount'}),T2.net);
   var ctBox=h('div',{class:'chips'}),ctBtns={};
-  [['retail','Retail (bill discount)'],['mech','Mechanic (part discount)']].forEach(function(c){ctBtns[c[0]]=h('button',{type:'button',class:'chip',text:c[1],onclick:function(){ctTouched=true;setCt(c[0])}});ctBox.appendChild(ctBtns[c[0]])});
-  function paintCt(){ctBtns.retail.setAttribute('aria-pressed',String(ctype==='retail'));ctBtns.mech.setAttribute('aria-pressed',String(ctype==='mech'));
-    var rt=ctype==='retail';bdRow.hidden=!rt;netRow.hidden=!rt;table.classList.toggle('rt',rt)}
-  function setCt(t,quiet){if(t===ctype)return;ctype=t;
+  
+  function paintCt(){
+    bdRow.hidden=!isSale;netRow.hidden=!isSale}
+  function setCt(t,quiet){return;ctype=t;
     if(t==='retail'){var old=lines.slice();lines.length=0;tbody.textContent='';old.forEach(function(l){addRow(Object.assign({},l,{disc:0,rate:l.mrp?l.mrp:l.rate,_k:1}))});if(!lines.length)addRow()}
     else{f.bdp.value='';f.bda.value='';bdLast='p'}
     paintCt();calc()}
@@ -918,7 +918,7 @@ function entryForm(type,E){
   var root=h('div',{class:'wrap'},
     h('div',{class:'ehead'},h('div',{},h('div',{class:'eyebrow',text:(E?'EDIT ':'NEW ')+word.toUpperCase()}),h('div',{class:'etitle',text:E?'Edit '+word+' '+E.billNo:word+' Entry'})),h('button',{class:'xbtn',type:'button','aria-label':'Close',text:'×',onclick:cancel})),
     ecard('doc','Bill Details',h('div',{class:'g2'},
-      lab(sale?'Customer':'Supplier',f.who,!sale),sale?lab('Shop name',f.shop):null,sale?lab('Phone',f.phone):null,isSale?(function(){var l=lab('Customer type',ctBox);l.style.gridColumn='1/-1';return l})():null,(function(){var l=lab('Bill Number (auto)',f.no,true);l.appendChild(noWarn);return l})(),lab(word+' Date',f.date,true),dl)),
+      lab(sale?'Customer':'Supplier',f.who,!sale),sale?lab('Shop name',f.shop):null,sale?lab('Phone',f.phone):null,(function(){var l=lab('Bill Number (auto)',f.no,true);l.appendChild(noWarn);return l})(),lab(word+' Date',f.date,true),dl)),
     ecard('box',word+' Items',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
       h('div',{class:'items'},table),
       h('div',{class:'swipe',text:'↔  Swipe horizontally to view remaining columns'}),hint,
@@ -931,7 +931,7 @@ function entryForm(type,E){
       h('div',{class:'meta',text:ret?(sale?'Enter the money you give back. The rest is deducted from what the customer owes you.':'Enter the money the supplier gives back. The rest is deducted from what you owe the supplier.'):(sale?'Whatever is not paid goes to Credit and is added to the customer ledger.':'Whatever is not paid goes to Credit and is added to the supplier ledger.')}))),
     err,
     h('div',{class:'efoot'},h('button',{class:'btn ghost',type:'button',text:'Cancel',onclick:cancel}),h('button',{class:'btn save',type:'button',onclick:save},icon('save',18),E?' Save changes':' Save '+word)));
-  if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l,(isSale&&E.ctype!=='mech'&&l.r0!=null)?{rate:l.r0,disc:0}:{}))});else addRow();
+  if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l,(isSale&&l.r0!=null)?{rate:l.r0,disc:0}:{}))});else addRow();
   paintCt();calc();return root}
 
 /* ---------- Ledger ---------- */
@@ -1236,8 +1236,8 @@ function saveFile(name,payload,okMsg){
 function exportJson(){var o={app:'truespare-shop',version:1,exportedAt:new Date().toISOString(),data:{}};COLS.forEach(function(c){o.data[c]=data[c]});
   saveFile('TrueSpare-backup-'+today()+'.json',JSON.stringify(o),'Backup saved. Keep this file safe')}
 function discCard(){var x=inp('maxDisc','number',maxDisc()||'',{min:0,step:'any',inputmode:'decimal',placeholder:'e.g. 10','aria-label':'Maximum retail discount percent'}),msg=h('div',{class:'meta',text:maxDisc()?'Current limit: '+maxDisc()+'%':'No limit set.'});
-  return h('div',{class:'sect'},h('div',{class:'stitle',text:'Retail discount limit'}),h('div',{class:'ecard'},
-    h('div',{class:'meta',text:'On a Retail sale bill, a bill discount above this % shows a warning. The bill can still be saved. Leave empty for no limit.'}),
+  return h('div',{class:'sect'},h('div',{class:'stitle',text:'Bill discount limit'}),h('div',{class:'ecard'},
+    h('div',{class:'meta',text:'On a sale bill, a bill discount above this % shows a warning. The bill can still be saved. Leave empty for no limit.'}),
     h('div',{class:'bar'},h('div',{style:'width:110px'},x),h('button',{class:'btn',text:'Save limit',onclick:function(){var v=Math.max(0,Number(x.value)||0);put('settings',{id:'cfg',maxDisc:v});msg.textContent=v?'Saved. Limit is '+v+'%':'Saved. No limit.'}})),msg))}
 function viewData(){
   var root=h('div',{class:'wrap'});root.appendChild(pageHead('DATA','Import / Export'));
