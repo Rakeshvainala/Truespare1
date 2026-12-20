@@ -70,7 +70,8 @@ button.row:hover{background:var(--accent-soft)}
 .right{text-align:right;font-variant-numeric:tabular-nums}
 .big{font-family:var(--head);font-weight:700;font-size:1.05rem}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
-.t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .s-slow{background:var(--warn-bg);color:var(--warn)} .s-dead{background:var(--bad-bg);color:var(--bad)} .s-off{background:var(--accent-soft);color:var(--muted,#888)} .t-loose{background:var(--good-bg);color:var(--good)}
+.t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
+.s-slow{background:var(--warn-bg);color:var(--warn)} .s-dead{background:var(--bad-bg);color:var(--bad)} .s-off{background:var(--accent-soft);color:var(--muted,#888)} .t-loose{background:var(--good-bg);color:var(--good)}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .line{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;background:var(--bg)}
@@ -267,10 +268,11 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}a.btn.wa{backg
 <script>
 (function(){
 'use strict';
-var COLS=['parts','purchases','sales','payments','master','expenses','sreturns','preturns'];
+var COLS=['parts','purchases','sales','payments','master','expenses','sreturns','preturns','settings'];
 var COLOF={sale:'sales',purchase:'purchases',sreturn:'sreturns',preturn:'preturns'},LBL={sale:'Sale ',purchase:'Purchase bill ',sreturn:'Sale return ',preturn:'Purchase return '},TABOF={sale:['sell','sellNew'],purchase:['buy','buyNew'],sreturn:['sret','sretNew'],preturn:['pret','pretNew']};
 function isCus(ty){return ty==='sale'||ty==='sreturn'}
-var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[],sreturns:[],preturns:[]};
+var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[],sreturns:[],preturns:[],settings:[]};
+function maxDisc(){var c=data.settings.find(function(x){return x.id==='cfg'});return c?Number(c.maxDisc)||0:0}
                  // {col: CollectionReference} once the shared db answers
 
 var ui={backupMsg:'',tab:'dash',sub:null,q:'',filter:'all',limit:100,kind:'sup',party:null,month:new Date().toLocaleDateString('en-CA').slice(0,7),mq:''};
@@ -396,6 +398,8 @@ function searchParts(q,withMaster,limit){var s=String(q||'').trim().toLowerCase(
   out.sort(function(a,b){if(a.r!==b.r)return a.r-b.r;if(a.m!==b.m)return a.m-b.m;var x=up(a.p.partNo),y=up(b.p.partNo);return x<y?-1:x>y?1:0});
   return out.slice(0,limit||10).map(function(x){return x.p})}
 function findPart(partNo,mrp){return ix().by[up(partNo)+'|'+(Number(mrp)||0)]}
+function custType(n){var rows=G().cs[nameKey(n)];if(!rows||!rows.length)return null;var b=rows.slice().sort(function(a,c){return c.ts-a.ts})[0];
+  return b.ctype||(b.lines.some(function(l){return l.disc>0})?'mech':'retail')}
 function isLow(p){return p.qty<=p.min}
 var SC={v:-1,d:''};
 function moves(){var t=today();if(SC.v===dv&&SC.d===t)return SC;SC={v:dv,d:t,last:{},stat:{}};
@@ -660,7 +664,7 @@ function billDialog(b,type){
   var who=isCus(type)?(b.customer||'Walk-in'):b.supplier,ret=type==='sreturn'||type==='preturn';
   var body=h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:fmtDate(b.date)+' · '+who+(isCus(type)&&b.shop?' ('+b.shop+')':'')+(b.phone?' · '+b.phone:'')+(b.mode?' · '+b.mode:'')}),b.remarks?h('div',{class:'meta',text:'Remarks: '+b.remarks}):null,h('div',{class:'scroll'},tbl),
     h('div',{class:'tlist'},
-      h('div',{class:'trow'},h('span',{text:'Subtotal'}),h('b',{text:money(b.sub)})),h('div',{class:'trow'},h('span',{text:'Round off'}),h('b',{text:money(b.round)})),
+      h('div',{class:'trow'},h('span',{text:'Subtotal'}),h('b',{text:money(b.sub)})),b.billDisc>0?h('div',{class:'trow'},h('span',{text:'Includes bill discount ('+num(b.billDiscPct)+'%)'}),h('b',{text:money(b.billDisc)})):null,h('div',{class:'trow'},h('span',{text:'Round off'}),h('b',{text:money(b.round)})),
       h('div',{class:'trow grand'},h('span',{text:'Total'}),h('b',{text:money(b.total)})),
       h('div',{class:'trow'},h('span',{text:ret?'Refund cash':'Paid cash'}),h('b',{text:money(b.cash)})),h('div',{class:'trow'},h('span',{text:ret?'Refund UPI':'Paid UPI'}),h('b',{text:money(b.upi)})),h('div',{class:'trow'},h('span',{text:ret?'Refund card':'Paid card'}),h('b',{text:money(b.card||0)})),
       h('div',{class:'trow'},h('span',{text:ret?'Adjusted in ledger':'Credit'}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
@@ -730,16 +734,18 @@ function entryForm(type,E){
   function saleNoFor(iso){var d=String(iso||today()).split('-'),pre=(ret?'TSR/':'TSA/')+d[2]+d[1]+d[0].slice(2)+'-',m=0;
     data[COL].forEach(function(b){var s=String(b.billNo||'');if(s.indexOf(pre)===0&&!(E&&b.id===E.id)){var n=parseInt(s.slice(pre.length),10);if(n>m)m=n}});
     return pre+String(m+1).padStart(3,'0')}
-  var nextNo=sale?saleNoFor(today()):'',noAuto=!E;
+  var nextNo=sale?saleNoFor(today()):'',noAuto=!E,isSale=type==='sale',ctype='retail',bdLast='p',ctTouched=false;
   var modes=sale?['Cash','UPI','Cash + UPI','Credit']:['Credit','Cash','UPI','Cash + UPI'];
   var f={date:inp('eDate','date',today()),no:inp('eNo','text',nextNo,{placeholder:sale?(ret?'TSR/171226-001':'TSA/171226-001'):(ret?'PR-001':'P-2026-001')}),
     who:inp('eWho','text','',{placeholder:sale?'Customer name':'Supplier name',list:'whoList',autocomplete:'off'}),
     phone:inp('ePh','tel','',{placeholder:'Phone'}),shop:inp('eShop','text','',{placeholder:'Shop name (optional)'}),
     mode:h('select',{id:'eMode'},modes.map(function(x){return h('option',{value:x,text:x})})),
     round:inp('eRound','number','0',{step:'any',inputmode:'decimal'}),cash:inp('eCash','number','',{min:0,step:'any',inputmode:'decimal'}),upi:inp('eUpi','number','',{min:0,step:'any',inputmode:'decimal'}),
-    rem:h('textarea',{id:'eRem',rows:'3',placeholder:'Bill notes or additional details'})};
+    rem:h('textarea',{id:'eRem',rows:'3',placeholder:'Bill notes or additional details'}),
+    bdp:inp('eBdp','number','',{min:0,step:'any',inputmode:'decimal',placeholder:'%','aria-label':'Bill discount percent'}),bda:inp('eBda','number','',{min:0,step:'any',inputmode:'decimal',placeholder:'₹','aria-label':'Bill discount amount'})};
   if(E){f.date.value=E.date;f.no.value=E.billNo;f.who.value=(sale?E.customer:E.supplier)||'';f.phone.value=E.phone||'';f.shop.value=E.shop||'';f.rem.value=E.remarks||'';f.round.value=E.round||0;manualRound=true;
-    f.cash.value=E.cash||'';f.upi.value=E.upi||'';cashTouched=true}
+    f.cash.value=E.cash||'';f.upi.value=E.upi||'';cashTouched=true;
+    if(isSale){ctype=(E.ctype==='mech'||(!E.ctype&&E.lines.some(function(l){return l.disc>0})))?'mech':'retail';ctTouched=true;if(E.billDisc>0){f.bda.value=E.billDisc;f.bdp.value=E.billDiscPct||'';bdLast='a'}}}
   var noWarn=h('div',{class:'dupwarn',hidden:true,role:'alert'});
   function checkNo(){var v=f.no.value.trim();if(!v){noWarn.hidden=true;return}
     var who=nameKey(f.who.value);
@@ -748,7 +754,7 @@ function entryForm(type,E){
   f.no.addEventListener('input',function(){noAuto=false});
   if(sale)f.date.addEventListener('input',function(){if(noAuto&&f.date.value){f.no.value=saleNoFor(f.date.value);checkNo()}});
   f.no.addEventListener('input',checkNo);f.who.addEventListener('input',checkNo);
-  if(sale){var fillCust=function(){var n=f.who.value.trim();if(!n)return;if(!f.phone.value)f.phone.value=custPhone(n)||'';if(!f.shop.value)f.shop.value=custShop(n)||''};f.who.addEventListener('change',fillCust);f.who.addEventListener('blur',fillCust)}
+  if(sale){var fillCust=function(){var n=f.who.value.trim();if(!n)return;if(isSale&&!ctTouched&&!E){var ct=custType(n);if(ct&&ct!==ctype)setCt(ct,true)}if(!f.phone.value)f.phone.value=custPhone(n)||'';if(!f.shop.value)f.shop.value=custShop(n)||''};f.who.addEventListener('change',fillCust);f.who.addEventListener('blur',fillCust)}
   setTimeout(checkNo,0);
   var dl=h('datalist',{id:'whoList'},parties(sale?'cus':'sup').map(function(p){return h('option',{value:p.name})}));
   var err=h('div',{class:'err',hidden:true}),hint=h('div',{class:'meta',style:'text-align:center;min-height:1.2em'});
@@ -756,11 +762,22 @@ function entryForm(type,E){
   f.card=inp('eCard','number',E&&E.card?E.card:'',{min:0,step:'any',inputmode:'decimal'});f.credit=inp('eCredit','number','',{min:0,step:'any',inputmode:'decimal',readonly:'readonly',placeholder:'Auto',tabindex:'-1'});
   var payGrid=h('div',{class:'paygrid'},(ret?[['Refund cash',f.cash],['Refund UPI',f.upi],['Refund card',f.card],['Adjust in ledger',f.credit]]:[['Cash',f.cash],['UPI',f.upi],['Card',f.card],['Credit',f.credit]]).map(function(x){return h('label',{},x[0],x[1])}));
   function paidSum(){return (Number(f.cash.value)||0)+(Number(f.upi.value)||0)+(Number(f.card.value)||0)}
-  function calc(){var sub=r2(lines.reduce(function(s,l){return s+l.qty*l.rate},0));
+  var T2={net:h('b'),warn:h('div',{class:'dupwarn',hidden:true,role:'alert'})};
+  function calc(){var gross=r2(lines.reduce(function(s,l){return s+l.qty*l.rate},0)),da=0,ret2=isSale&&ctype==='retail';
+    if(ret2){da=bdLast==='a'?(Number(f.bda.value)||0):gross*(Number(f.bdp.value)||0)/100;da=Math.min(r2(Math.max(0,da)),gross);
+      if(bdLast==='a')f.bdp.value=gross&&da?r2(da/gross*100):'';else f.bda.value=da||''}
+    var sub=r2(gross-da);
     if(!manualRound)f.round.value=r2(Math.round(sub)-sub);
     var total=r2(sub+(Number(f.round.value)||0));
     var cr=r2(total-paidSum());f.credit.value=(cr>0.005&&paidSum()>0.005)?cr:'';
-    T.sub.textContent=money(sub);T.total.textContent=money(total);return {sub:sub,total:total}}
+    T.sub.textContent=money(gross);T.total.textContent=money(total);T2.net.textContent=money(sub);
+    var w=[];
+    if(isSale){var fac=gross?(gross-da)/gross:1,nl=0,cost=0,hasCost=false;
+      lines.forEach(function(l){var low=l.cost>0&&l.rate>0&&l.rate*fac<l.cost-0.005;if(low)nl++;if(l.el)l.el.classList.toggle('loss',!!low);if(l.partId&&l.cost>0){cost+=l.qty*l.cost;hasCost=true}});
+      if(hasCost&&sub<cost-0.005)w.push('Loss of '+money(r2(cost-sub))+' on this bill. Selling below buying cost.');else if(nl)w.push(nl+' item'+(nl>1?'s are':' is')+' below buying cost (shown in red).');
+      var mx=maxDisc();if(ret2&&mx>0&&gross&&da/gross*100>mx+0.0001)w.push('Discount '+r2(da/gross*100)+'% is above your limit of '+mx+'%.')}
+    T2.warn.textContent=w.join(' ');T2.warn.hidden=!w.length;
+    return {sub:sub,total:total,gross:gross,da:da}}
   var rneg=false;f.round.oninput=function(){manualRound=true;var v=Number(f.round.value);if(f.round.value!==''&&!isNaN(v)){if(v<0)rneg=true;else if(v>0&&rneg)f.round.value=-v;else if(v>0)rneg=false}calc()};
   function setSign(s){var v=Math.abs(Number(f.round.value)||0);rneg=s<0;f.round.value=v?(s<0?-v:v):'';f.round.placeholder=s<0?'-0.00':'+0.00';manualRound=true;calc();f.round.focus()}
   var roundBox=h('div',{class:'rbox'},h('button',{type:'button',class:'sgn',text:'−','aria-label':'Minus round off',onclick:function(){setSign(-1)}}),h('button',{type:'button',class:'sgn',text:'+','aria-label':'Plus round off',onclick:function(){setSign(1)}}),f.round);
@@ -772,10 +789,10 @@ function entryForm(type,E){
   var tbody=h('tbody');
   function renumber(){Array.prototype.forEach.call(tbody.children,function(tr,i){tr.firstChild.textContent=String(i+1)})}
   function addRow(init){var l=Object.assign({partId:'',partNo:'',company:'',name:'',mrp:0,qty:0,disc:0,rate:0,cost:0,stock:0},init||{});
-    if(init&&sale){var sp0=data.parts.find(function(x){return x.id===l.partId});l.stock=(sp0?sp0.qty:0)+l.qty}
+    if(init&&sale&&!init._k){var sp0=data.parts.find(function(x){return x.id===l.partId});l.stock=(sp0?sp0.qty:0)+l.qty}
     lines.push(l);var r=rowEl(l);tbody.appendChild(r.tr);renumber();return r}
   function rowEl(l){
-    var tr=h('tr'),amt=h('td',{class:'amt'}),stockTd=h('td',{class:'meta'}),applied='';
+        var tr=h('tr'),amt=h('td',{class:'amt'}),stockTd=h('td',{class:'meta'}),applied='';l.el=amt;
     var pn=inp(null,'text',l.partNo,{class:'w-pn',placeholder:'Part number','aria-label':'Part number',autocomplete:'off'}),
         nm=inp(null,'text',l.name,{class:'w-nm',placeholder:'Part name','aria-label':'Part name'}),
         co=inp(null,'text',l.company||'',{class:'w-co',placeholder:'Company','aria-label':'Company',list:'coList',autocomplete:'off'}),
@@ -838,7 +855,7 @@ function entryForm(type,E){
     var rm=h('button',{class:'xrow',type:'button','aria-label':'Remove item',text:'×',onclick:function(){lines.splice(lines.indexOf(l),1);closeS();tr.remove();if(!lines.length)addRow();renumber();calc()}});
     tr.appendChild(h('td',{class:'sn'}));tr.appendChild(h('td',{},h('div',{class:'pnwrap'},pn,sb)));tr.appendChild(h('td',{},nm));tr.appendChild(h('td',{},co));
     if(sale)tr.appendChild(stockTd);
-    tr.appendChild(h('td',{},qty));tr.appendChild(h('td',{},mr));tr.appendChild(h('td',{},dis));tr.appendChild(h('td',{},rate));tr.appendChild(amt);tr.appendChild(h('td',{},rm));
+    tr.appendChild(h('td',{},qty));tr.appendChild(h('td',{},mr));tr.appendChild(h('td',{class:'cd'},dis));tr.appendChild(h('td',{},rate));tr.appendChild(amt);tr.appendChild(h('td',{},rm));
     if(l.partId&&sale){applied=l.partNo;dis.disabled=!l.mrp}else if(l.partNo)applied=l.partNo;
     upd();return {tr:tr,pn:pn}}
 
@@ -864,8 +881,13 @@ function entryForm(type,E){
     var dupNo=data[COL].some(function(b){return !(E&&b.id===E.id)&&String(b.billNo)===f.no.value.trim()&&(sale||nameKey(b.supplier)===nameKey(who))});
     if(dupNo)return bad('Bill number '+f.no.value.trim()+' is already saved'+(sale?'.':' for this supplier.'));
     if(E)reverseBill(E,type,true);
+    var spread=isSale&&ctype==='retail'&&t.da>0&&t.gross>0,fac=spread?(t.gross-t.da)/t.gross:1;
+    var outL=ls.map(function(l){var r0=l.rate,rt=spread?Math.round(r0*fac*10000)/10000:r0;
+      var o={partId:l.partId||'',partNo:l.partNo.trim(),name:l.name.trim(),company:(l.company||'').trim(),mrp:l.mrp||0,qty:l.qty,disc:l.mrp?(spread?r2((1-rt/l.mrp)*100):(Number(l.disc)||0)):0,rate:rt,cost:l.cost||0};if(spread)o.r0=r0;return o});
+    if(spread){var ss=0;outL.forEach(function(o){ss+=r2(o.qty*o.rate)});var dif=r2(t.sub-ss);if(dif){var lo=outL[outL.length-1];lo.rate=Math.round((lo.rate+dif/lo.qty)*10000)/10000;lo.disc=lo.mrp?r2((1-lo.rate/lo.mrp)*100):0}}
     var bill={id:E?E.id:uid({sale:'s',purchase:'b',sreturn:'sr',preturn:'pr'}[type]),ts:E?E.ts:Date.now(),date:f.date.value,billNo:f.no.value.trim(),phone:f.phone.value.trim(),remarks:f.rem.value.trim(),sub:t.sub,round:Number(f.round.value)||0,total:t.total,cash:cash,upi:upi,card:card,
-      lines:ls.map(function(l){return {partId:l.partId||'',partNo:l.partNo.trim(),name:l.name.trim(),company:(l.company||'').trim(),mrp:l.mrp||0,qty:l.qty,disc:l.mrp?Number(l.disc)||0:0,rate:l.rate,cost:l.cost||0}})};
+      lines:outL};
+    if(isSale){bill.ctype=ctype;if(spread){bill.billDisc=t.da;bill.billDiscPct=r2(t.da/t.gross*100);bill.gross=t.gross}}
     if(sale){bill.customer=who;bill.shop=f.shop.value.trim()}else bill.supplier=who;
     bill.lines.forEach(function(l){
       if(type==='sale'){var p=data.parts.find(function(x){return x.id===l.partId});put('parts',Object.assign({},p,{qty:r2(p.qty-l.qty),lastSold:(p.lastSold&&p.lastSold>bill.date)?p.lastSold:bill.date}))}
@@ -880,26 +902,37 @@ function entryForm(type,E){
     put(COL,bill);ui.sub=null;ui.edit=null;show()}
   function cancel(){ui.sub=null;ui.edit=null;show()}
 
+  f.bdp.oninput=function(){bdLast='p';calc()};f.bda.oninput=function(){bdLast='a';calc()};
+  var bdRow=h('div',{class:'trow',hidden:true},h('span',{text:'Bill discount'}),h('div',{class:'bdbox'},f.bdp,f.bda)),netRow=h('div',{class:'trow',hidden:true},h('span',{text:'After discount'}),T2.net);
+  var ctBox=h('div',{class:'chips'}),ctBtns={};
+  [['retail','Retail (bill discount)'],['mech','Mechanic (part discount)']].forEach(function(c){ctBtns[c[0]]=h('button',{type:'button',class:'chip',text:c[1],onclick:function(){ctTouched=true;setCt(c[0])}});ctBox.appendChild(ctBtns[c[0]])});
+  function paintCt(){ctBtns.retail.setAttribute('aria-pressed',String(ctype==='retail'));ctBtns.mech.setAttribute('aria-pressed',String(ctype==='mech'));
+    var rt=ctype==='retail';bdRow.hidden=!rt;netRow.hidden=!rt;table.classList.toggle('rt',rt)}
+  function setCt(t,quiet){if(t===ctype)return;ctype=t;
+    if(t==='retail'){var old=lines.slice();lines.length=0;tbody.textContent='';old.forEach(function(l){addRow(Object.assign({},l,{disc:0,rate:l.mrp?l.mrp:l.rate,_k:1}))});if(!lines.length)addRow()}
+    else{f.bdp.value='';f.bda.value='';bdLast='p'}
+    paintCt();calc()}
   var heads=sale?['S.No','Part number','Part name','Company','Stock','Qty','MRP (₹)','Disc (%)','Net rate','Amount','']:['S.No','Part number','Part name','Company','Qty','MRP (₹)','Disc (%)','Net rate','Amount',''];
+  var table=h('table',{},h('thead',{},h('tr',{},heads.map(function(x){return h('th',{text:x,class:x==='Disc (%)'?'cd':''})}))),tbody);
   var word={sale:'Sale',purchase:'Purchase',sreturn:'Sale Return',preturn:'Purchase Return'}[type];
   var root=h('div',{class:'wrap'},
     h('div',{class:'ehead'},h('div',{},h('div',{class:'eyebrow',text:(E?'EDIT ':'NEW ')+word.toUpperCase()}),h('div',{class:'etitle',text:E?'Edit '+word+' '+E.billNo:word+' Entry'})),h('button',{class:'xbtn',type:'button','aria-label':'Close',text:'×',onclick:cancel})),
     ecard('doc','Bill Details',h('div',{class:'g2'},
-      lab(sale?'Customer':'Supplier',f.who,!sale),sale?lab('Shop name',f.shop):null,sale?lab('Phone',f.phone):null,(function(){var l=lab('Bill Number (auto)',f.no,true);l.appendChild(noWarn);return l})(),lab(word+' Date',f.date,true),dl)),
+      lab(sale?'Customer':'Supplier',f.who,!sale),sale?lab('Shop name',f.shop):null,sale?lab('Phone',f.phone):null,isSale?(function(){var l=lab('Customer type',ctBox);l.style.gridColumn='1/-1';return l})():null,(function(){var l=lab('Bill Number (auto)',f.no,true);l.appendChild(noWarn);return l})(),lab(word+' Date',f.date,true),dl)),
     ecard('box',word+' Items',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
-      h('div',{class:'items'},h('table',{},h('thead',{},h('tr',{},heads.map(function(x){return h('th',{text:x})}))),tbody)),
+      h('div',{class:'items'},table),
       h('div',{class:'swipe',text:'↔  Swipe horizontally to view remaining columns'}),hint,
       h('div',{},h('button',{class:'btn outline',type:'button',text:'+ Add Another Item',onclick:function(){addRow().pn.focus()}})))),
     ecard('chat','Remarks',f.rem),
     ecard('calc','Totals',h('div',{style:'display:flex;flex-direction:column;gap:10px'},h('div',{class:'tlist'},
-      h('div',{class:'trow'},h('span',{text:'Subtotal'}),T.sub),h('div',{class:'trow'},h('span',{text:'Round Off'}),roundBox),
+      h('div',{class:'trow'},h('span',{text:'Subtotal'}),T.sub),bdRow,netRow,h('div',{class:'trow'},h('span',{text:'Round Off'}),roundBox),
       h('div',{class:'trow grand'},h('span',{text:'Grand Total'}),T.total)),
-      h('div',{class:'stitle',text:'Payment'}),payGrid,
+      T2.warn,h('div',{class:'stitle',text:'Payment'}),payGrid,
       h('div',{class:'meta',text:ret?(sale?'Enter the money you give back. The rest is deducted from what the customer owes you.':'Enter the money the supplier gives back. The rest is deducted from what you owe the supplier.'):(sale?'Whatever is not paid goes to Credit and is added to the customer ledger.':'Whatever is not paid goes to Credit and is added to the supplier ledger.')}))),
     err,
     h('div',{class:'efoot'},h('button',{class:'btn ghost',type:'button',text:'Cancel',onclick:cancel}),h('button',{class:'btn save',type:'button',onclick:save},icon('save',18),E?' Save changes':' Save '+word)));
-  if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l))});else addRow();
-  calc();return root}
+  if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l,(isSale&&E.ctype!=='mech'&&l.r0!=null)?{rate:l.r0,disc:0}:{}))});else addRow();
+  paintCt();calc();return root}
 
 /* ---------- Ledger ---------- */
 function viewLedger(){
@@ -1202,10 +1235,15 @@ function saveFile(name,payload,okMsg){
     ui.backupMsg=e&&e.code==='declined'?'Download cancelled.':'Could not save the file ('+((e&&e.code)||'error')+'). Try again.';show()})}
 function exportJson(){var o={app:'truespare-shop',version:1,exportedAt:new Date().toISOString(),data:{}};COLS.forEach(function(c){o.data[c]=data[c]});
   saveFile('TrueSpare-backup-'+today()+'.json',JSON.stringify(o),'Backup saved. Keep this file safe')}
+function discCard(){var x=inp('maxDisc','number',maxDisc()||'',{min:0,step:'any',inputmode:'decimal',placeholder:'e.g. 10','aria-label':'Maximum retail discount percent'}),msg=h('div',{class:'meta',text:maxDisc()?'Current limit: '+maxDisc()+'%':'No limit set.'});
+  return h('div',{class:'sect'},h('div',{class:'stitle',text:'Retail discount limit'}),h('div',{class:'ecard'},
+    h('div',{class:'meta',text:'On a Retail sale bill, a bill discount above this % shows a warning. The bill can still be saved. Leave empty for no limit.'}),
+    h('div',{class:'bar'},h('div',{style:'width:110px'},x),h('button',{class:'btn',text:'Save limit',onclick:function(){var v=Math.max(0,Number(x.value)||0);put('settings',{id:'cfg',maxDisc:v});msg.textContent=v?'Saved. Limit is '+v+'%':'Saved. No limit.'}})),msg))}
 function viewData(){
   var root=h('div',{class:'wrap'});root.appendChild(pageHead('DATA','Import / Export'));
   root.appendChild(h('div',{class:'ecard'},h('h2',{text:'Move data between devices or apps'}),
     h('p',{class:'meta',style:'margin:0',text:'Export backup saves all parts, bills, payments, expenses and the part master in one file. Import backup reads that file into this app. Records with the same id are overwritten and nothing is deleted. Use this to bring data from the old Claude page into this app.'})));
+  root.appendChild(discCard());
   root.appendChild(backupCard());
   root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Excel'}),h('div',{class:'ecard'},
     h('div',{class:'meta',text:'Export Excel gives a full report (stock, bills, items, payments, expenses). Import Excel reads a parts sheet with columns: Part number, Part name, Company, MRP, and optionally Buying cost, Qty, Low stock alert, Fitment. Use the template to start.'}),
@@ -1220,7 +1258,7 @@ function restoreFrom(file){
     if(!o||o.app!=='truespare-shop'||!o.data){ui.backupMsg='That file is not a TrueSpare backup. Choose the .json file you downloaded from Backup.';show();return}
     var counts=COLS.map(function(c){return [c,Array.isArray(o.data[c])?o.data[c].length:0]}),total=counts.reduce(function(s,x){return s+x[1]},0);
     if(!total){ui.backupMsg='The backup file has no records.';show();return}
-    var names={parts:'Stock parts',purchases:'Purchase bills',sales:'Sale bills',payments:'Payments',master:'Part master',expenses:'Expenses',sreturns:'Sale returns',preturns:'Purchase returns'};
+    var names={parts:'Stock parts',purchases:'Purchase bills',sales:'Sale bills',payments:'Payments',master:'Part master',expenses:'Expenses',sreturns:'Sale returns',preturns:'Purchase returns',settings:'Settings'};
     modal('Restore backup',h('div',{class:'dlg',style:'padding:0'},h('div',{class:'meta',text:'Backup taken '+(o.exportedAt?o.exportedAt.slice(0,10).split('-').reverse().join('/'):'on an unknown date')+'. Records with the same id are overwritten. Nothing is deleted.'}),
       h('div',{class:'tlist'},counts.map(function(x){return h('div',{class:'trow'},h('span',{text:names[x[0]]}),h('b',{text:String(x[1])}))}))),
       [h('button',{class:'btn ghost',text:'Cancel',onclick:closeModal}),h('button',{class:'btn',text:'Restore '+total+' records',onclick:function(){
