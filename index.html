@@ -272,6 +272,9 @@ var COLS=['parts','purchases','sales','payments','master','expenses','sreturns',
 var COLOF={sale:'sales',purchase:'purchases',sreturn:'sreturns',preturn:'preturns'},LBL={sale:'Sale ',purchase:'Purchase bill ',sreturn:'Sale return ',preturn:'Purchase return '},TABOF={sale:['sell','sellNew'],purchase:['buy','buyNew'],sreturn:['sret','sretNew'],preturn:['pret','pretNew']};
 function isCus(ty){return ty==='sale'||ty==='sreturn'}
 var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[],sreturns:[],preturns:[],settings:[]};
+var DKEY='truespare-draft-';
+function draftGet(type){try{var o=JSON.parse(localStorage.getItem(DKEY+type)||'null');return o&&o.lines&&o.lines.length?o:null}catch(e){return null}}
+function draftDel(type){try{localStorage.removeItem(DKEY+type)}catch(e){}}
 function maxDisc(){var c=data.settings.find(function(x){return x.id==='cfg'});return c?Number(c.maxDisc)||0:0}
                  // {col: CollectionReference} once the shared db answers
 
@@ -553,6 +556,10 @@ function viewDash(){
     return h('button',{type:'button',class:'qbtn '+x[3],text:x[0],onclick:function(){ui.tab=x[1];ui.sub=x[2];ui.edit=null;ui.party=null;show()}})})));
   root.appendChild(section('Today and this month',[kpi('Sales today',money(salesToday),'hot'),kpi('Sales (month)',money(salesMonth)),kpi('Purchases (month)',money(buyMonth)),
     kpi('Gross profit',money(profitMonth)),kpi('Expenses',money(expMonth)),kpi('Net profit',money(net),net<0?'bad':'')]));
+  var dcards=[['purchase','purchase'],['sale','sale'],['sreturn','sale return'],['preturn','purchase return']].map(function(x){var d=draftGet(x[0]);if(!d)return null;
+    return h('div',{class:'dupwarn',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('span',{style:'flex:1;min-width:150px',text:'Unsaved '+x[1]+' entry: '+d.lines.length+' item'+(d.lines.length>1?'s':'')+(d.v&&d.v.who?' · '+d.v.who:'')}),
+      h('button',{class:'btn sm',text:'Continue',onclick:function(){ui.tab=TABOF[x[0]][0];ui.sub=TABOF[x[0]][1];ui.edit=null;ui.party=null;show()}}),h('button',{class:'btn ghost sm',text:'Discard',onclick:function(){draftDel(x[0]);show()}}))}).filter(Boolean);
+  if(dcards.length)root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Continue where you left'}),h('div',{style:'display:flex;flex-direction:column;gap:8px'},dcards)));
   root.appendChild(creditCard());
   root.appendChild(monthlyCard());
   root.appendChild(fastCard());
@@ -899,8 +906,19 @@ function entryForm(type,E){
         l.partId=(findPart(l.partNo,l.mrp)||{}).id||'';
         if(!data.master.some(function(x){return up(x.partNo)===up(l.partNo)&&(Number(x.mrp)||0)===(Number(l.mrp)||0)}))
           put('master',{id:uid('m'),partNo:l.partNo,name:l.name,mrp:l.mrp||0,fit:(findPart(l.partNo,l.mrp)||{}).fit||'',company:l.company||(findPart(l.partNo,l.mrp)||{}).company||''})}});
-    put(COL,bill);ui.sub=null;ui.edit=null;show()}
-  function cancel(){ui.sub=null;ui.edit=null;show()}
+    dead=true;draftDel(type);put(COL,bill);ui.sub=null;ui.edit=null;show()}
+  var dead=false,dtimer=null;
+  function draftSave(){if(E||dead||!root.isConnected)return;
+    var ls=lines.filter(function(l){return l.partNo.trim()||l.name.trim()||l.qty>0}),has=ls.length||f.who.value.trim();
+    try{if(!has){localStorage.removeItem(DKEY+type);return}
+      localStorage.setItem(DKEY+type,JSON.stringify({t:Date.now(),bdLast:bdLast,manualRound:manualRound,noAuto:noAuto,cashTouched:cashTouched,
+        v:{date:f.date.value,no:f.no.value,who:f.who.value,phone:f.phone.value,shop:f.shop.value,rem:f.rem.value,round:f.round.value,cash:f.cash.value,upi:f.upi.value,card:f.card.value,bdp:f.bdp.value,bda:f.bda.value},
+        lines:ls.map(function(l){return {partId:l.partId,partNo:l.partNo,company:l.company,name:l.name,mrp:l.mrp,qty:l.qty,disc:l.disc,rate:l.rate,cost:l.cost,stock:l.stock}})}))}catch(e){}}
+  function draftSoon(){if(E||dead)return;clearTimeout(dtimer);dtimer=setTimeout(draftSave,400)}
+  function onHide(){if(!root.isConnected){document.removeEventListener('visibilitychange',onHide);window.removeEventListener('pagehide',onHide);return}draftSave()}
+  document.addEventListener('visibilitychange',onHide);window.addEventListener('pagehide',onHide);
+  function cancel(){if(!E)draftSave();dead=true;ui.sub=null;ui.edit=null;show()}
+  function discard(){dead=true;clearTimeout(dtimer);draftDel(type);show()}
 
   f.bdp.oninput=function(){bdLast='p';calc()};f.bda.oninput=function(){bdLast='a';calc()};
   var bdRow=h('div',{class:'trow',hidden:true},h('span',{text:'Bill discount'}),h('div',{class:'bdbox'},f.bdp,f.bda)),netRow=h('div',{class:'trow',hidden:true},h('span',{text:'After discount'}),T2.net);
@@ -922,7 +940,7 @@ function entryForm(type,E){
     ecard('box',word+' Items',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
       h('div',{class:'items'},table),
       h('div',{class:'swipe',text:'↔  Swipe horizontally to view remaining columns'}),hint,
-      h('div',{},h('button',{class:'btn outline',type:'button',text:'+ Add Another Item',onclick:function(){addRow().pn.focus()}})))),
+      h('div',{class:'bar'},h('button',{class:'btn outline',type:'button',text:'+ Add Another Item',onclick:function(){addRow().pn.focus()}}),E?null:twoTap('Discard draft',discard)))),
     ecard('chat','Remarks',f.rem),
     ecard('calc','Totals',h('div',{style:'display:flex;flex-direction:column;gap:10px'},h('div',{class:'tlist'},
       h('div',{class:'trow'},h('span',{text:'Subtotal'}),T.sub),bdRow,netRow,h('div',{class:'trow'},h('span',{text:'Round Off'}),roundBox),
@@ -930,8 +948,15 @@ function entryForm(type,E){
       T2.warn,h('div',{class:'stitle',text:'Payment'}),payGrid,
       h('div',{class:'meta',text:ret?(sale?'Enter the money you give back. The rest is deducted from what the customer owes you.':'Enter the money the supplier gives back. The rest is deducted from what you owe the supplier.'):(sale?'Whatever is not paid goes to Credit and is added to the customer ledger.':'Whatever is not paid goes to Credit and is added to the supplier ledger.')}))),
     err,
-    h('div',{class:'efoot'},h('button',{class:'btn ghost',type:'button',text:'Cancel',onclick:cancel}),h('button',{class:'btn save',type:'button',onclick:save},icon('save',18),E?' Save changes':' Save '+word)));
-  if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l,(isSale&&l.r0!=null)?{rate:l.r0,disc:0}:{}))});else addRow();
+    h('div',{class:'efoot'},h('button',{class:'btn ghost',type:'button',text:E?'Cancel':'Close',onclick:cancel}),h('button',{class:'btn save',type:'button',onclick:save},icon('save',18),E?' Save changes':' Save '+word)));
+  var dr=E?null:draftGet(type);
+  if(dr){var v=dr.v||{};['date','no','who','phone','shop','rem','round','cash','upi','card','bdp','bda'].forEach(function(k){if(v[k]!=null)f[k].value=v[k]});
+    bdLast=dr.bdLast||'p';manualRound=!!dr.manualRound;noAuto=!!dr.noAuto;cashTouched=!!dr.cashTouched;
+    dr.lines.forEach(function(l){addRow(Object.assign({},l,{_k:1}))});
+    var tm=new Date(dr.t),hh=tm.getHours(),mm=String(tm.getMinutes()).padStart(2,'0');
+    root.insertBefore(h('div',{class:'dupwarn'},'Your unsaved '+word.toLowerCase()+' entry from '+fmtDate(tm.toLocaleDateString('en-CA'))+' '+(hh%12||12)+':'+mm+(hh<12?' AM':' PM')+' was restored. ',h('button',{type:'button',class:'btn ghost sm',text:'Discard it',onclick:discard})),root.children[1]);setTimeout(checkNo,0)}
+  else if(E&&E.lines.length)E.lines.forEach(function(l){addRow(Object.assign({},l,(isSale&&l.r0!=null)?{rate:l.r0,disc:0}:{}))});else addRow();
+  if(!E){root.addEventListener('input',draftSoon);root.addEventListener('change',draftSoon);root.addEventListener('click',function(ev){if(ev.target.closest&&ev.target.closest('.xrow'))setTimeout(draftSave,50)})}
   paintCt();calc();return root}
 
 /* ---------- Ledger ---------- */
