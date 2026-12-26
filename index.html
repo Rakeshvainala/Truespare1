@@ -664,10 +664,14 @@ function billsView(col,type,sub,btn){
   root.appendChild(bq);root.appendChild(box);
   function hay(b){return (String(b.billNo)+' '+(b.customer||b.supplier||'')+' '+(b.shop||'')+' '+(b.phone||'')+' '+(b.remarks||'')+' '+b.lines.map(function(l){return l.partNo+' '+l.name+' '+(l.company||'')}).join(' ')).toLowerCase()}
   function draw(){box.textContent='';var s=bq.value.trim().toLowerCase(),qn=nk(bq.value),ws=s.split(/\s+/).filter(Boolean),res=all;
-    if(s)res=all.filter(function(b){if(qn&&nk(b.billNo).indexOf(qn)>=0)return true;var t=hay(b);return ws.every(function(w){return t.indexOf(w)>=0})});
+    var byNo={};
+    if(s){res=all.filter(function(b){if(qn&&nk(b.billNo).indexOf(qn)>=0){byNo[b.id]=1;return true}var t=hay(b);return ws.every(function(w){return t.indexOf(w)>=0})});
+      res=res.filter(function(b){return byNo[b.id]}).concat(res.filter(function(b){return !byNo[b.id]}))}
+    function why(b){if(!s||byNo[b.id])return '';var w=ws[0]||'',l=b.lines.find(function(x){return (x.partNo+' '+x.name+' '+(x.company||'')).toLowerCase().indexOf(w)>=0});
+      return l?'Not bill number. Matched part: '+l.partNo+' '+l.name:'Not bill number. Matched name, phone or notes.'}
     var shown=res.slice(0,150);
     box.appendChild(h('div',{class:'meta',text:s?res.length+' of '+all.length+' bills match':all.length+' bills'}));
-    box.appendChild(h('div',{class:'list'},shown.length?shown.map(function(b){return billRow(b,type)}):h('div',{class:'empty',text:s?'No bill matches. Try the bill number, a name or a part.':sale?'No sales yet. Tap + New sale to make the first bill.':type==='purchase'?'No purchase bills yet. Old bills can be entered with their original dates.':'No returns yet. Tap + to record one.'})));
+    box.appendChild(h('div',{class:'list'},shown.length?shown.reduce(function(a,b){a.push(billRow(b,type));var y=why(b);if(y)a.push(h('div',{class:'meta',style:'padding:0 14px 10px',text:y}));return a},[]):h('div',{class:'empty',text:s?'No bill matches. Try the bill number, a name or a part.':sale?'No sales yet. Tap + New sale to make the first bill.':type==='purchase'?'No purchase bills yet. Old bills can be entered with their original dates.':'No returns yet. Tap + to record one.'})));
     if(res.length>150)box.appendChild(h('div',{class:'meta',text:'Showing the latest 150 matches. Type more to narrow down.'}))}
   bq.oninput=function(){ui['bq'+type]=bq.value;draw()};draw();
   return root}
@@ -683,7 +687,7 @@ function billDialog(b,type){
       h('div',{class:'trow'},h('span',{text:ret?'Refund cash':'Paid cash'}),h('b',{text:money(b.cash)})),h('div',{class:'trow'},h('span',{text:ret?'Refund UPI':'Paid UPI'}),h('b',{text:money(b.upi)})),h('div',{class:'trow'},h('span',{text:ret?'Refund card':'Paid card'}),h('b',{text:money(b.card||0)})),
       h('div',{class:'trow'},h('span',{text:ret?'Adjusted in ledger':'Credit'}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
   modal(LBL[type]+b.billNo,body,[
-    twoTap('Delete bill and undo stock',function(){deleteBill(b,type)}),h('button',{class:'btn',text:'Edit bill',onclick:function(){closeModal();ui.edit=b;ui.tab=TABOF[type][0];ui.sub=TABOF[type][1];ui.party=null;show()}}),h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
+    twoTap('Delete bill and undo stock',function(){deleteBill(b,type)}),type==='sale'?h('button',{class:'btn wa',text:'WhatsApp',onclick:function(){waDialog({name:b.customer||'customer',phone:b.phone||custPhone(b.customer||'')},{msg:billWaMsg(b),title:'Send bill '+b.billNo+' on WhatsApp'})}}):null,h('button',{class:'btn',text:'Edit bill',onclick:function(){closeModal();ui.edit=b;ui.tab=TABOF[type][0];ui.sub=TABOF[type][1];ui.party=null;show()}}),h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 function reverseBill(b,type,keepNeg){
   b.lines.forEach(function(l){var p=data.parts.find(function(x){return x.id===l.partId});if(!p)return;
     var nq=r2(p.qty+((type==='sale'||type==='preturn')?l.qty:-l.qty)),o={qty:keepNeg?nq:Math.max(0,nq)};
@@ -1043,17 +1047,28 @@ function waMsg(name,bal,since,shop){var it=lastItems(name),s='Hello '+name+(shop
   return s+'Total pending amount: '+money(bal)+(since?' (since '+fmtDate(since)+')':'')+'.\nPlease pay at your earliest convenience. Thank you!\n- TrueSpare'}
 function waUrl(phone,msg){var d=String(phone||'').replace(/\D/g,'');if(d.length===10)d='91'+d;else if(d.length===11&&d[0]==='0')d='91'+d.slice(1);
   return 'https://api.whatsapp.com/send?'+(d?'phone='+d+'&':'')+'text='+encodeURIComponent(msg)}
-function waDialog(p){
+function waDialog(p,opt){opt=opt||{};
   var ph=h('input',{type:'tel',id:'waPh',inputmode:'tel',placeholder:'Customer phone (10 digits)',value:p.phone||''}),ta=h('textarea',{id:'waMsg',rows:'5'}),note=h('div',{class:'meta'}),
       go=h('a',{class:'btn wa',href:'#',target:'_blank',rel:'noopener',text:'Open WhatsApp'}),
       cp=h('button',{class:'btn ghost',type:'button',text:'Copy message'});
-  ta.value=waMsg(p.name,p.bal,p.since,p.shop);
+  ta.value=opt.msg||waMsg(p.name,p.bal,p.since,p.shop);
   function upd(){go.href=waUrl(ph.value,ta.value);note.textContent=String(ph.value).replace(/\D/g,'').length>=10?'Message will open in WhatsApp for this number. Tap Send there.':'No valid phone number. WhatsApp will ask you to choose a contact.'}
   ph.oninput=upd;ta.oninput=upd;upd();
   cp.onclick=function(){var done=function(ok){cp.textContent=ok?'Copied':'Select the text and copy';setTimeout(function(){cp.textContent='Copy message'},1500)};
     try{navigator.clipboard.writeText(ta.value).then(function(){done(true)},function(){ta.select();done(false)})}catch(e){ta.select();done(false)}};
-  modal('WhatsApp reminder to '+p.name,h('div',{class:'dlg',style:'padding:0'},h('div',{class:'form'},field('Phone',ph),field('Message',ta)),note),
+  modal(opt.title||('WhatsApp reminder to '+p.name),h('div',{class:'dlg',style:'padding:0'},h('div',{class:'form'},field('Phone',ph),field('Message',ta)),note),
     [h('button',{class:'btn ghost',text:'Close',onclick:closeModal}),cp,go])}
+function billWaMsg(b){
+  var L=['*TrueSpare*','Bill: '+b.billNo,'Date: '+fmtDate(b.date),'Customer: '+(b.customer||'Walk-in')+(b.shop?' ('+b.shop+')':''),''];
+  b.lines.forEach(function(l,i){L.push((i+1)+'. '+l.partNo+' '+l.name+' x'+num(l.qty)+' = '+money(r2(l.qty*l.rate)))});
+  L.push('');if(b.billDisc>0)L.push('Discount: '+money(b.billDisc)+' ('+num(b.billDiscPct)+'%)');
+  if(b.round)L.push('Round off: '+money(b.round));
+  L.push('*Total: '+money(b.total)+'*');
+  var pd=[];if(b.cash)pd.push('Cash '+money(b.cash));if(b.upi)pd.push('UPI '+money(b.upi));if(b.card)pd.push('Card '+money(b.card));
+  if(pd.length)L.push('Paid: '+pd.join(', '));
+  var cr=r2(b.total-b.cash-b.upi-(b.card||0));if(cr>0.005)L.push('Credit on this bill: '+money(cr));
+  if(b.customer){var rows=customerRows(b.customer),bal=rows.length?rows[rows.length-1].bal:0;if(bal>0.005)L.push('Total pending: '+money(bal))}
+  L.push('','Thank you!');return L.join('\n')}
 function waBtn(p,cls){return h('button',{type:'button',class:'btn sm wa '+(cls||''),text:'WhatsApp',onclick:function(e){e.stopPropagation();waDialog(p)}})}
 function dueSince(rows){var since=null;rows.forEach(function(r){if(r.bal<=0.005)since=null;else if(since===null)since=r.date});return since}
 function viewCredit(){
