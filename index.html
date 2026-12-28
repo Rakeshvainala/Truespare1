@@ -107,7 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .dlg{padding:16px;display:flex;flex-direction:column;gap:12px}
 .dlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .dlg .acts .sp{margin-right:auto}
-.ehead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ehead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);padding-block:6px;box-shadow:0 1px 0 var(--line)}
 .eyebrow{color:var(--accent);font-weight:700;font-size:.78rem;letter-spacing:.12em}
 .etitle{font-family:var(--head);font-weight:700;font-size:1.6rem;letter-spacing:-.01em;overflow-wrap:anywhere}
 .xbtn{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:1.5rem;line-height:1;color:var(--fg)}
@@ -759,7 +759,17 @@ function openPacket(p){
       put('parts',loose);put('parts',Object.assign({},p,{qty:p.qty-k}));closeModal();show()}})])}
 
 /* ---------- Bills list (Purchase / Sale) ---------- */
+/* payments received later settle the oldest credit first, so the newest bills keep the remaining due */
+var SM={v:-1,m:{}};
+function settled(){if(SM.v===dv)return SM.m;SM={v:dv,m:{}};var g=G();
+  function run(keys,rowsFn){keys.forEach(function(k){if(!k)return;var rows=rowsFn(k);if(!rows.length)return;var D=Math.max(0,rows[rows.length-1].bal);
+    for(var i=rows.length-1;i>=0;i--){var r=rows[i];if(r.kind!=='Bill'||!r.bill)continue;var own=r2(r.bill.total-r.bill.cash-r.bill.upi-(r.bill.card||0));
+      if(own>0.005){var rem=Math.min(own,D);D=r2(D-rem);SM.m[r.bill.id]=rem}}})}
+  run(Object.keys(g.cs),customerRows);run(Object.keys(g.ss),supplierRows);return SM.m}
 function payPill(b){var paid=b.cash+b.upi+(b.card||0),credit=r2(b.total-paid);
+  if(credit>0.005){var m=settled(),rem=m[b.id];
+    if(rem!=null&&rem<=0.005)return h('span',{class:'pill p-ok',text:'Paid · '+money(credit)+' received later'});
+    if(rem!=null&&rem<credit-0.005)return h('span',{class:'pill p-warn',text:'Part paid · '+money(rem)+' due'})}
   if(credit>0.005)return h('span',{class:'pill p-warn',text:(paid>0?'Part paid · ':'Credit · ')+money(credit)+' due'});
   var kinds=[b.cash>0?'Cash':'',b.upi>0?'UPI':'',(b.card||0)>0?'Card':''].filter(Boolean);return h('span',{class:'pill p-ok',text:'Paid · '+(kinds.length>1?'Mixed':kinds[0]||'Cash')})}
 function billRow(b,type){var who=isCus(type)?(b.customer||'Walk-in')+(b.shop?' · '+b.shop:''):b.supplier;
@@ -803,7 +813,7 @@ function billDialog(b,type){
       h('div',{class:'trow'},h('span',{text:'Subtotal'}),h('b',{text:money(b.sub)})),b.billDisc>0?h('div',{class:'trow'},h('span',{text:'Includes bill discount ('+num(b.billDiscPct)+'%)'}),h('b',{text:money(b.billDisc)})):null,h('div',{class:'trow'},h('span',{text:'Round off'}),h('b',{text:money(b.round)})),
       h('div',{class:'trow grand'},h('span',{text:'Total'}),h('b',{text:money(b.total)})),
       h('div',{class:'trow'},h('span',{text:ret?'Refund cash':'Paid cash'}),h('b',{text:money(b.cash)})),h('div',{class:'trow'},h('span',{text:ret?'Refund UPI':'Paid UPI'}),h('b',{text:money(b.upi)})),h('div',{class:'trow'},h('span',{text:ret?'Refund card':'Paid card'}),h('b',{text:money(b.card||0)})),
-      h('div',{class:'trow'},h('span',{text:ret?'Adjusted in ledger':'Credit'}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
+      h('div',{class:'trow'},h('span',{text:ret?'Adjusted in ledger':(settled()[b.id]!=null&&settled()[b.id]<=0.005?'Credit (received later)':'Credit')}),h('b',{text:money(r2(b.total-b.cash-b.upi-(b.card||0)))}))));
   modal(LBL[type]+b.billNo,body,[
     twoTap('Delete bill and undo stock',function(){deleteBill(b,type)}),type==='sale'?h('button',{class:'btn wa',text:'WhatsApp',onclick:function(){waDialog({name:b.customer||'customer',phone:b.phone||custPhone(b.customer||'')},{msg:billWaMsg(b),title:'Send bill '+b.billNo+' on WhatsApp'})}}):null,h('button',{class:'btn',text:'Edit bill',onclick:function(){closeModal();ui.edit=b;ui.tab=TABOF[type][0];ui.sub=TABOF[type][1];ui.party=null;show()}}),h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 function reverseBill(b,type,keepNeg){
