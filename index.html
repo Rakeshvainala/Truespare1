@@ -71,6 +71,7 @@ button.row:hover{background:var(--accent-soft)}
 .big{font-family:var(--head);font-weight:700;font-size:1.05rem}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
 .t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.bn{font-size:11px;font-weight:500;color:var(--muted);white-space:normal;max-width:150px;margin-left:auto;margin-top:2px}.bn.bad{color:var(--bad)}
+.bls{display:flex;flex-direction:column;gap:2px;margin-top:3px}.bl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}.bl b{color:var(--fg)}.pdr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.pdr.off{opacity:.7}.ordh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--accent-soft)}.ord{display:grid;grid-template-columns:auto minmax(0,1fr) 72px;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}.ord input.rq{width:72px;text-align:right}.ord input[type=checkbox]{width:20px;height:20px}
 .items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
 .l-hero{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}.l-lab{font-size:.8rem;color:var(--muted)}.l-big{font-size:2rem;font-weight:700;letter-spacing:-.02em;color:var(--accent);font-family:var(--head)}
 .l-kp{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}.l-kp div{font-size:.78rem;color:var(--muted)}.l-kp b{display:block;font-size:1rem;color:var(--fg);margin-top:1px}
@@ -410,11 +411,12 @@ function ix(){if(IX.v===dv)return IX;IX={v:dv,by:{},parts:[],master:[],cos:[]};v
   data.master.forEach(function(x){if(x.company)co[up(x.company)]=1;if(IX.by[up(x.partNo)+'|'+(Number(x.mrp)||0)])return;
     IX.master.push({p:{id:'',partNo:x.partNo,name:x.name,mrp:x.mrp,cost:0,qty:0,fit:x.fit,company:x.company||'',fromMaster:true,img:x.img||'',imgs:x.imgs||[],alias:x.alias||''},k:nk(x.partNo),h:(x.partNo+' '+x.name+' '+(x.alias||'')+' '+(x.fit||'')+' '+(x.company||'')).toLowerCase()})});
   IX.cos=Object.keys(co).sort();return IX}
-function searchParts(q,withMaster,limit){var s=String(q||'').trim().toLowerCase(),qn=nk(q);if(!s)return [];
+function inStock(p){return p.qty>0}
+function searchParts(q,withMaster,limit,flt){var s=String(q||'').trim().toLowerCase(),qn=nk(q);if(!s)return [];
   var words=s.split(/\s+/).filter(Boolean),I=ix(),out=[];
   function test(e,isM){var r=-1;if(qn){var i=e.k.indexOf(qn);if(i===0)r=e.k===qn?0:1;else if(i>0)r=2}
     if(r<0&&words.every(function(w){return e.h.indexOf(w)>=0}))r=3;
-    if(r>=0)out.push({p:e.p,r:r,m:isM?1:0})}
+    if(r>=0&&(!flt||flt(e.p)))out.push({p:e.p,r:r,m:isM?1:0})}
   I.parts.forEach(function(e){test(e,0)});if(withMaster)I.master.forEach(function(e){test(e,1)});
   out.sort(function(a,b){if(a.r!==b.r)return a.r-b.r;if(a.m!==b.m)return a.m-b.m;var x=up(a.p.partNo),y=up(b.p.partNo);return x<y?-1:x>y?1:0});
   return out.slice(0,limit||10).map(function(x){return x.p})}
@@ -431,10 +433,10 @@ function moves(){var t=today();if(SC.v===dv&&SC.d===t)return SC;SC={v:dv,d:t,las
 function lastMove(p){var m=moves(),k=up(p.partNo)+'|'+(Number(p.mrp)||0),d=m.last[k]||'';if(m.last[p.id]&&m.last[p.id]>d)d=m.last[p.id];
   if(p.lastSold&&p.lastSold>d)d=p.lastSold;if(p.added&&p.added>d)d=p.added;return d}
 function pstat(p){var m=moves(),c=m.stat[p.id];if(c)return c;var d=lastMove(p),n=d?daysAgo(d):9999,st;
-  if(n<=30)st='act';else if(p.qty<=0)st='off';else if(n<=90)st='slow';else st='dead';
+  if(p.qty<=0)st='off';else if(n<=30)st='act';else if(n<=90)st='slow';else st='dead';
   return m.stat[p.id]={st:st,days:n,date:d}}
 function isDead(p){return pstat(p).st==='dead'}
-var STL={act:'Active',slow:'Slow moving',dead:'Dead stock',off:'Inactive'};
+var STL={act:'Active',slow:'Slow moving',dead:'Dead stock',off:'Deactivated'};
 var GC={v:-1};
 function G(){if(GC.v===dv)return GC;GC={v:dv,cs:{},cr:{},cp:{},ss:{},sr:{},sp:{}};
   function add(m,k,v){(m[k]||(m[k]=[])).push(v)}
@@ -591,19 +593,107 @@ function viewDash(){
 function healthCard(){var c={act:[0,0],slow:[0,0],dead:[0,0],off:[0,0]};
   data.parts.forEach(function(p){var s=pstat(p).st;c[s][0]++;c[s][1]+=p.qty*p.cost});
   var box=h('div',{class:'list'},h('div',{class:'meta',style:'padding:10px 12px 0',text:'Based on sale or purchase in the last 30 days'}));
-  [['act','Active','Sold or bought in last 30 days'],['slow','Slow moving','No movement 31–90 days, stock available'],['dead','Dead stock','No movement 90+ days, stock available'],['off','Inactive','No movement 30 days and no stock']].forEach(function(x){
-    box.appendChild(h('button',{class:'row',onclick:function(){ui.tab='stock';ui.filter=x[0];ui.q='';ui.limit=100;show()}},
+  [['act','Active','Sold or bought in last 30 days'],['slow','Slow moving','No movement 31–90 days, stock available'],['dead','Dead stock','No movement 90+ days, stock available'],['off','Deactivated','No stock now. Kept in Part master as history']].forEach(function(x){
+    box.appendChild(h('button',{class:'row',onclick:function(){if(x[0]==='off'){ui.tab='master';ui.mq=''}else{ui.tab='stock';ui.filter=x[0];ui.q=''}ui.sub=null;ui.limit=100;show()}},
       h('div',{class:'rowl'},h('div',{},h('div',{class:'pn'},h('span',{class:'tag '+(x[0]==='act'?'t-loose':'s-'+x[0]),text:x[1]})),h('div',{class:'meta',text:x[2]}))),
       h('div',{class:'right'},h('div',{class:'big',text:String(c[x[0]][0])}),h('div',{class:'meta',text:x[0]==='off'?'':money(c[x[0]][1])}))))});
   return h('div',{class:'sect'},h('div',{class:'stitle',text:'Stock health'}),box)}
+
+/* ---------- part groups: one entry per part number, with its MRP batches ---------- */
+var GP={v:-1,d:''};
+function pgroups(){var t=today();if(GP.v===dv&&GP.d===t)return GP;GP={v:dv,d:t,m:{},list:[]};
+  function g(pn){var k=up(pn),x=GP.m[k];if(!x){x=GP.m[k]={k:k,partNo:pn,batches:[],mast:[]};GP.list.push(x)}return x}
+  data.parts.forEach(function(p){g(p.partNo).batches.push(p)});
+  data.master.forEach(function(m){g(m.partNo).mast.push(m)});
+  GP.list.forEach(function(x){
+    x.batches.sort(function(a,b){return (b.mrp||0)-(a.mrp||0)});
+    x.stock=x.batches.filter(function(p){return p.qty>0});
+    var src=x.stock.concat(x.batches,x.mast);
+    function pick(f){for(var i=0;i<src.length;i++)if(src[i][f])return src[i][f];return ''}
+    x.name=pick('name');x.company=pick('company');x.fit=pick('fit');x.alias=pick('alias');
+    x.rep=x.stock[0]||x.batches[0]||x.mast[0];
+    x.img=null;for(var i=0;i<src.length;i++)if(imgOf(src[i])){x.img=src[i];break}
+    x.qty=0;x.val=0;x.min=0;x.days=9999;var rk={act:3,slow:2,dead:1},best=0,st='dead';
+    x.stock.forEach(function(p){x.qty+=p.qty;x.val+=p.qty*p.cost;var ps=pstat(p);if(ps.days<x.days)x.days=ps.days;if(rk[ps.st]>best){best=rk[ps.st];st=ps.st}});
+    (x.stock.length?x.stock:x.batches).forEach(function(p){x.min=Math.max(x.min,p.min==null?2:Number(p.min)||0)});
+    x.st=x.stock.length?st:'off';
+    x.hay=src.map(function(o){return o.partNo+' '+o.name+' '+(o.alias||'')+' '+(o.fit||'')+' '+(o.company||'')}).join(' ').toLowerCase()});
+  return GP}
+function gmatch(x,s,qn,ws){if(!s)return true;return (qn&&nk(x.partNo).indexOf(qn)>=0)||ws.every(function(w){return x.hay.indexOf(w)>=0})}
+function gdesc(x){return {company:x.company,name:x.name,alias:x.alias,fit:x.fit}}
+
+function partDetail(x){
+  var d=gdesc(x),rows=[];
+  var body=h('div',{class:'dlg',style:'padding:0'},
+    h('div',{class:'rowl'},thumb(x.img||x.rep),h('div',{style:'min-width:0'},h('div',{class:'pn',text:x.partNo}),h('div',{class:'meta',text:nameLine(d)}))),
+    h('h2',{text:'Stock by MRP'}));
+  var all=x.stock.concat(x.batches.filter(function(p){return !(p.qty>0)}));
+  if(!all.length)body.appendChild(h('div',{class:'meta',text:'No stock entry yet. This part is only in the part master.'}));
+  all.forEach(function(p){var on=p.qty>0,ps=pstat(p),bd=p.mrp>0&&p.cost>0?r2((1-p.cost/p.mrp)*100):null;
+    body.appendChild(h('div',{class:'pdr'+(on?'':' off')},
+      h('div',{style:'min-width:0'},h('div',{},h('b',{text:'MRP '+(p.mrp?money(p.mrp):'-')}),h('span',{class:'tag '+(on?(ps.st==='act'?'t-loose':'s-'+ps.st):'s-off'),text:on?STL[ps.st]:'Deactivated'})),
+        h('div',{class:'meta',text:'Cost '+money(p.cost)+(bd!==null?' ('+bd+'% off)':'')+(p.sell>0?' · Sell '+money(p.sell):'')+(on?' · stock '+num(p.qty):' · no stock')+(ps.date?' · last move '+fmtDate(ps.date):'')})),
+      h('button',{class:'btn ghost sm',text:'Edit',onclick:function(){closeModal();partDialog(p)}})))});
+  body.appendChild(h('h2',{text:'Part master'}));
+  if(!x.mast.length)body.appendChild(h('div',{class:'meta',text:'Not added to the part master separately. Details come from the stock entries above.'}));
+  x.mast.slice().sort(function(a,b){return (b.mrp||0)-(a.mrp||0)}).forEach(function(m){
+    body.appendChild(h('div',{class:'pdr'},h('div',{class:'meta',text:'MRP '+(m.mrp?money(m.mrp):'-')+' · '+nameLine(m)}),h('button',{class:'btn ghost sm',text:'Edit',onclick:function(){closeModal();masterDialog(m)}})))});
+  body.appendChild(historyBlock(x.partNo));
+  modal('Part '+x.partNo,body,[h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
+
+/* ---------- Order list (reorder) ---------- */
+var RC={v:-1,d:''};
+function reorderBase(){var t=today();if(RC.v===dv&&RC.d===t)return RC;RC={v:dv,d:t,sold:{},last:{},l:{}};
+  data.sales.forEach(function(b){if(daysAgo(b.date)<=90)(b.lines||[]).forEach(function(l){var k=up(l.partNo);RC.sold[k]=(RC.sold[k]||0)+l.qty})});
+  data.sreturns.forEach(function(b){if(daysAgo(b.date)<=90)(b.lines||[]).forEach(function(l){var k=up(l.partNo);if(RC.sold[k])RC.sold[k]-=l.qty})});
+  data.purchases.forEach(function(b){(b.lines||[]).forEach(function(l){var k=up(l.partNo),o=RC.last[k];if(!o||b.date>o.date||(b.date===o.date&&(b.ts||0)>(o.ts||0)))RC.last[k]={date:b.date,ts:b.ts,sup:b.supplier,rate:l.rate}})});return RC}
+function reorderList(inc){var R=reorderBase(),key=inc?1:0;if(R.l[key])return R.l[key];
+  var out=[];pgroups().list.forEach(function(x){if(!x.batches.length||x.qty>x.min)return;var k=x.k,sold=Math.max(0,R.sold[k]||0);if(!sold&&!inc)return;
+    var tg=Math.max(x.min*2,Math.ceil(sold/3*1.5),1),la=R.last[k];
+    out.push({x:x,k:k,qty:x.qty,min:x.min,sold:sold,sug:Math.max(1,Math.ceil(tg-x.qty)),sup:la?la.sup:'',rate:la?la.rate:0})});
+  out.sort(function(a,b){return a.x.k<b.x.k?-1:1});R.l[key]=out;return out}
+function reorderView(){
+  var root=h('div',{class:'wrap'}),inc=!!ui.rinc;ui.rx=ui.rx||{};ui.rq=ui.rq||{};
+  var back=h('button',{class:'btn ghost sm',style:'align-self:flex-start',text:'← Back to stock',onclick:function(){ui.sub=null;show()}});
+  var items=reorderList(inc),note=h('div',{class:'meta'});
+  function oq(it){var v=ui.rq[it.k];return Number(v!=null?v:it.sug)||0}
+  function chosen(list){return list.filter(function(it){return !ui.rx[it.k]&&oq(it)>0})}
+  function supOf(it){return it.sup||'No supplier yet'}
+  function excel(){var rows=[['Supplier','Part number','Part name','Company','In stock','Low stock level','Sold in 90 days','Order qty','Last buying rate']];
+    chosen(items).sort(function(a,b){return supOf(a)<supOf(b)?-1:supOf(a)>supOf(b)?1:(a.k<b.k?-1:1)}).forEach(function(it){rows.push([supOf(it),it.x.partNo,it.x.name,it.x.company,it.qty,it.min,it.sold,oq(it),it.rate||''])});
+    if(rows.length<2){note.textContent='Nothing selected to order.';return}
+    if(!dlns){note.textContent='Downloads are not available in this view. Open the page in a browser or the Claude app.';return}
+    dlns.save({filename:'Order-list-'+today()+'.xlsx',data:buildXlsx([{name:'Order list',rows:rows}])}).then(function(){note.textContent='Order list saved.'}).catch(function(e){note.textContent=e&&e.code==='declined'?'Download cancelled.':'Could not save the file.'})}
+  root.appendChild(pageHead('INVENTORY','Order list',h('button',{class:'btn ghost sm',text:'Excel',onclick:excel}),back));
+  root.appendChild(h('div',{class:'meta',text:'Parts at or below the low-stock level, or out of stock. Quantity is a suggestion of about 1.5 months of sales. Change it, or untick a part you do not want to order.'}));
+  var ch=h('div',{class:'chips'});[[false,'Sold in last 90 days'],[true,'Include older parts']].forEach(function(c){ch.appendChild(h('button',{class:'chip','aria-pressed':String(inc===c[0]),text:c[1],onclick:function(){ui.rinc=c[0];show()}}))});root.appendChild(ch);
+  root.appendChild(note);
+  if(!items.length){root.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:inc?'Nothing is low or out of stock.':'Nothing to order. No part that sold in the last 90 days is low or out of stock.'})));return root}
+  var by={};items.forEach(function(it){(by[supOf(it)]=by[supOf(it)]||[]).push(it)});
+  Object.keys(by).sort(function(a,b){return a==='No supplier yet'?1:b==='No supplier yet'?-1:a<b?-1:1}).forEach(function(sup){var list=by[sup];
+    var hd=h('div',{class:'ordh'},h('div',{},h('b',{text:sup}),h('div',{class:'meta',text:list.length+(list.length===1?' part':' parts')})),
+      h('button',{class:'btn sm wa',text:'WhatsApp order',onclick:function(){var c=chosen(list);if(!c.length){note.textContent='Nothing selected for '+sup+'.';return}
+        var m='Hello '+(sup==='No supplier yet'?'':sup)+',\nPlease send these parts:\n'+c.map(function(it,i){return (i+1)+'. '+it.x.partNo+' - '+it.x.name+' x '+num(oq(it))}).join('\n')+'\n\nThank you.\nTrueSpare';
+        waDialog({name:sup,phone:''},{msg:m,title:'Order to '+sup})}}));
+    var box=h('div',{class:'list'},hd);
+    list.forEach(function(it){var cb=h('input',{type:'checkbox','aria-label':'Order '+it.x.partNo}),q=h('input',{type:'number',class:'rq',min:0,step:'any',inputmode:'decimal','aria-label':'Order quantity'});
+      cb.checked=!ui.rx[it.k];cb.onchange=function(){ui.rx[it.k]=!cb.checked};q.value=ui.rq[it.k]!=null?ui.rq[it.k]:it.sug;q.oninput=function(){ui.rq[it.k]=q.value};
+      box.appendChild(h('div',{class:'ord'},cb,h('div',{style:'min-width:0'},h('div',{class:'pn',text:it.x.partNo}),h('div',{class:'meta ell',text:nameLine(gdesc(it.x))}),
+        h('div',{class:'meta',text:'In stock '+num(it.qty)+' · low at '+num(it.min)+(it.sold?' · sold '+num(it.sold)+' in 90 days':' · no sale in 90 days')+(it.rate?' · last cost '+money(it.rate):'')})),q))});
+    root.appendChild(box)});
+  return root}
+
 function viewStock(){
-  var root=h('div',{class:'wrap'});
-  root.appendChild(pageHead('INVENTORY','Parts Stock',h('button',{class:'btn',text:'+ Add part',onclick:function(){partDialog()}})));
+  if(ui.sub==='reorder')return reorderView();
+  var root=h('div',{class:'wrap'}),ro=reorderList(false).length;
+  root.appendChild(pageHead('INVENTORY','Parts Stock',[h('button',{class:'btn ghost',text:'Order list'+(ro?' ('+ro+')':''),onclick:function(){ui.sub='reorder';show()}}),h('button',{class:'btn',text:'+ Add part',onclick:function(){partDialog()}})]));
   var q=h('input',{type:'search',placeholder:'Search parts',value:ui.q,'aria-label':'Search by part number, name or vehicle'});
   q.oninput=function(){ui.q=q.value;ui.limit=100;draw()};
   root.appendChild(q);
-  var chips=h('div',{class:'chips'});var cnt={act:0,slow:0,dead:0,off:0,low:0};data.parts.forEach(function(p){cnt[pstat(p).st]++;if(isLow(p)&&pstat(p).st!=='off')cnt.low++});
-  [['all','All ('+(data.parts.length-cnt.off)+')'],['act','Active ('+cnt.act+')'],['slow','Slow moving ('+cnt.slow+')'],['dead','Dead stock ('+cnt.dead+')'],['off','Inactive ('+cnt.off+')'],['low','Low or out ('+cnt.low+')']].forEach(function(f){
+  var stk=pgroups().list.filter(function(x){return x.stock.length});
+  if(ui.filter==='off')ui.filter='all';
+  var chips=h('div',{class:'chips'});var cnt={act:0,slow:0,dead:0,low:0};stk.forEach(function(x){cnt[x.st]++;if(x.qty<=x.min)cnt.low++});
+  [['all','All ('+stk.length+')'],['act','Active ('+cnt.act+')'],['slow','Slow moving ('+cnt.slow+')'],['dead','Dead stock ('+cnt.dead+')'],['low','Low ('+cnt.low+')']].forEach(function(f){
     chips.appendChild(h('button',{class:'chip','aria-pressed':String(ui.filter===f[0]),text:f[1],onclick:function(){ui.filter=f[0];ui.limit=100;show()}}))});
   root.appendChild(chips);
   var bset={};ix().cos.forEach(function(c){bset[c]=1});brands().forEach(function(b){bset[up(b.name)]=1});
@@ -613,25 +703,22 @@ function viewStock(){
   root.appendChild(h('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:8px'},bsel,ssel));
   var holder=h('div',{style:'display:flex;flex-direction:column;gap:8px'});root.appendChild(holder);
   function draw(){holder.textContent='';var s=ui.q.trim().toLowerCase(),qn=nk(ui.q),ws=s.split(/\s+/).filter(Boolean);
-    var all=data.parts.filter(function(p){
-      var st=pstat(p).st;
-      if(ui.filter==='all'){if(st==='off'&&!ui.q.trim())return false}
-      else if(ui.filter==='low'){if(!isLow(p)||st==='off')return false}
-      else if(ui.filter!==st)return false;
-      if(ui.brand){var bb=ui.brand;if(!(up(p.company||'')===bb||(p.fit+' '+(p.alias||'')+' '+p.name).toLowerCase().indexOf(bb.toLowerCase())>=0))return false}
-      if(!s)return true;var hy=(p.partNo+' '+p.name+' '+(p.alias||'')+' '+(p.fit||'')+' '+(p.company||'')).toLowerCase();return (qn&&nk(p.partNo).indexOf(qn)>=0)||ws.every(function(w){return hy.indexOf(w)>=0})});
-    var so=ui.sort||'pn',pnc=function(a,b){return up(a.partNo)<up(b.partNo)?-1:up(a.partNo)>up(b.partNo)?1:0};
+    var all=stk.filter(function(x){
+      if(ui.filter==='low'){if(x.qty>x.min)return false}else if(ui.filter!=='all'&&ui.filter!==x.st)return false;
+      if(ui.brand){var bb=ui.brand;if(!(up(x.company||'')===bb||x.hay.indexOf(bb.toLowerCase())>=0))return false}
+      return gmatch(x,s,qn,ws)});
+    var so=ui.sort||'pn',pnc=function(a,b){return a.k<b.k?-1:a.k>b.k?1:0};
     all.sort(function(a,b){var r=0;if(so==='brand')r=up(a.company||'~')<up(b.company||'~')?-1:up(a.company||'~')>up(b.company||'~')?1:0;
-      else if(so==='name')r=up(a.name)<up(b.name)?-1:up(a.name)>up(b.name)?1:0;else if(so==='qty')r=a.qty-b.qty;else if(so==='move')r=pstat(b).days-pstat(a).days;return r||pnc(a,b)});
-    if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:data.parts.length?'No parts match. Clear the search or filter.':'No parts yet. Tap + Add part, or enter a purchase bill and parts are added for you.'})));return}
-    holder.appendChild(h('div',{class:'meta',text:all.length+' parts · stock value '+money(all.reduce(function(s,p){return s+p.qty*p.cost},0))}));
+      else if(so==='name')r=up(a.name)<up(b.name)?-1:up(a.name)>up(b.name)?1:0;else if(so==='qty')r=a.qty-b.qty;else if(so==='move')r=b.days-a.days;return r||pnc(a,b)});
+    if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:stk.length?'No parts match. Clear the search or filter.':'No parts in stock. Tap + Add part, or enter a purchase bill and parts are added for you. Parts with no stock are kept in Part master.'})));return}
+    holder.appendChild(h('div',{class:'meta',text:all.length+' parts in stock · stock value '+money(all.reduce(function(s,x){return s+x.val},0))}));
     var list=h('div',{class:'list'});
-    all.slice(0,ui.limit).forEach(function(p){
-      var ps=pstat(p),tags=[p.qty<=0?h('span',{class:'tag t-out',text:'Out'}):isLow(p)?h('span',{class:'tag t-low',text:'Low'}):null,ps.st==='act'?null:h('span',{class:'tag s-'+ps.st,text:STL[ps.st]})];
-      list.appendChild(h('button',{class:'row',onclick:function(){partDialog(p)}},
-        h('div',{class:'rowl'},thumb(p),h('div',{style:'min-width:0'},h('div',{class:'pn'},p.partNo,tags),h('div',{class:'meta ell',text:nameLine(p)}),
-          h('div',{class:'meta',text:'MRP '+(p.mrp?money(p.mrp):'-')+(p.sell>0?' · Sell '+money(p.sell):'')+' · Cost '+money(p.cost)+(ps.date?' · last move '+(ps.days<=0?'today':ps.days+'d ago'):' · no movement')}))),
-        h('div',{class:'right'},h('div',{class:'big',text:num(p.qty)}),h('div',{class:'meta',text:'min '+num(p.min)}))))});
+    all.slice(0,ui.limit).forEach(function(x){
+      var tags=[x.qty<=x.min?h('span',{class:'tag t-low',text:'Low'}):null,x.st==='act'?null:h('span',{class:'tag s-'+x.st,text:STL[x.st]})];
+      list.appendChild(h('button',{class:'row',onclick:function(){partDetail(x)}},
+        h('div',{class:'rowl'},thumb(x.img||x.stock[0]),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,tags),h('div',{class:'meta ell',text:nameLine(gdesc(x))}),
+          h('div',{class:'bls'},x.stock.map(function(p){var ps=pstat(p);return h('div',{class:'bl'},h('span',{text:'MRP '+(p.mrp?money(p.mrp):'-')+' · Cost '+money(p.cost)+(p.sell>0?' · Sell '+money(p.sell):'')}),h('b',{text:'x '+num(p.qty)}),ps.st==='act'?null:h('span',{class:'tag s-'+ps.st,text:STL[ps.st]}))})))),
+        h('div',{class:'right'},h('div',{class:'big',text:num(x.qty)}),h('div',{class:'meta',text:'min '+num(x.min)}))))});
     holder.appendChild(list);
     if(all.length>ui.limit)holder.appendChild(h('button',{class:'btn ghost',text:'Show more ('+(all.length-ui.limit)+' left)',onclick:function(){ui.limit+=100;draw()}}))}
   draw();return root}
@@ -776,9 +863,9 @@ function photoField(cur,onSet){var ids=[].concat(cur||[]).filter(Boolean);
   render();return box}
 function nameLine(p){return (p.company?p.company+' · ':'')+p.name+(p.alias?' ('+p.alias+')':'')+(p.fit?' — '+p.fit:'')}
 function partMeta(p){return (p.alias?'Also: '+p.alias+' · ':'')+(p.company?p.company+' · ':'')+(p.mrp?'MRP '+money(p.mrp):'No MRP')+(p.fromMaster?' · from part master, not in stock yet':' · stock '+num(p.qty))+(p.fit?' · '+p.fit:'')}
-function findDialog(withMaster,cb,init){
+function findDialog(withMaster,cb,init,flt){
   var q=h('input',{type:'search',placeholder:'Search part number, name or vehicle',autocomplete:'off','aria-label':'Search parts'}),res=h('div',{class:'pick'});
-  function draw(){res.textContent='';var m=q.value.trim()?searchParts(q.value,withMaster,10):data.parts.slice().sort(function(a,b){var x=up(a.partNo),y=up(b.partNo);return x<y?-1:1}).slice(0,10);
+  function draw(){res.textContent='';var m=q.value.trim()?searchParts(q.value,withMaster,10,flt):data.parts.filter(function(p){return !flt||flt(p)}).sort(function(a,b){var x=up(a.partNo),y=up(b.partNo);return x<y?-1:1}).slice(0,10);
     m.forEach(function(p){res.appendChild(h('button',{type:'button',onclick:function(){closeModal();cb(p)}},thumb(p,'sm'),h('b',{text:p.partNo}),' · '+p.name,h('div',{class:'meta',text:partMeta(p)})))});
     if(!m.length)res.appendChild(h('div',{class:'meta',style:'padding:10px 12px',text:'No parts found.'}))}
   q.value=init||'';q.oninput=draw;draw();
@@ -878,9 +965,9 @@ function entryForm(type,E){
       if(sale){var sp1=p.sell>0?p.sell:0;if(sp1&&!ret){l.rate=sp1;l.disc=l.mrp?r2((1-sp1/l.mrp)*100):0;dis.value=l.disc||''}else l.rate=l.mrp;rate.value=l.rate||'';nm.readOnly=true}else fromDisc();
       hint.textContent=sale?'':(p.fromMaster?'Filled from the part master. You can edit any field.':'Filled from your stock and last purchase. You can edit any field.');upd()}
     function resolve(){var v=pn.value.trim();if(!v)return;
-      if(sale){var m=data.parts.filter(function(p){return up(p.partNo)===up(v)});
+      if(sale){var m=data.parts.filter(function(p){return up(p.partNo)===up(v)&&(ret||p.qty>0)});
         if(m.length===1){apply(m[0]);hint.textContent=''}else if(m.length>1)chooseDialog(m,apply);
-        else hint.textContent=v+' is not in stock. Tap the search icon to find it.';return}
+        else hint.textContent=v+' has no stock. Check Purchase or Part master.';return}
       var fl=lookupPart(v);if(!fl)return;
       if(!nm.value&&fl.name){nm.value=fl.name;l.name=fl.name}
       if(!co.value&&fl.company){co.value=fl.company;l.company=fl.company}
@@ -889,9 +976,10 @@ function entryForm(type,E){
       fromDisc();upd();hint.textContent=fl.src}
     var sugg=null,items=[],act=-1;
     var vvh=null;function closeS(){document.body.classList.remove('sugopen');if(sugg){sugg.remove();sugg=null}items=[];act=-1;if(vvh){if(window.visualViewport){window.visualViewport.removeEventListener('resize',vvh);window.visualViewport.removeEventListener('scroll',vvh)}window.removeEventListener('scroll',vvh,true);window.removeEventListener('resize',vvh)}vvh=null}
-    function candidates(q){return searchParts(q,!sale,8)}
+    function candidates(q){return searchParts(q,!sale,8,(sale&&!ret)?inStock:null)}
     function hl(){var its=sugg.querySelectorAll('.it');Array.prototype.forEach.call(its,function(b,i){b.classList.toggle('on',i===act)});if(act>=0&&its[act]&&its[act].scrollIntoView)its[act].scrollIntoView({block:'nearest'})}
-    function showS(src){src=src||pn;closeS();items=candidates(src.value);if(!items.length)return;
+    function showS(src){src=src||pn;closeS();items=candidates(src.value);if(!items.length){if(sale&&!ret&&src.value.trim().length>=2&&searchParts(src.value,false,1).length)hint.textContent='No stock of this part. It is kept in Part master.';return}
+      if(sale&&/^No stock of this part/.test(hint.textContent))hint.textContent='';
       sugg=h('div',{class:'sugg',role:'listbox'},items.map(function(it){
         return h('button',{type:'button',class:'it',onpointerdown:function(ev){ev.preventDefault()},onmousedown:function(ev){ev.preventDefault()},onclick:function(ev){ev.preventDefault();pick(it)}},thumb(it,'sm'),h('b',{text:it.partNo}),h('span',{text:(it.company?it.company+' · ':'')+it.name}),
           h('em',{text:(it.mrp?'MRP '+money(it.mrp):'No MRP')+(it.fromMaster?' · master':' · stock '+num(it.qty))+(it.alias?' · also '+it.alias:'')}))}));
@@ -927,7 +1015,7 @@ function entryForm(type,E){
           if(act>=0){ev.preventDefault();pick(items[act]);return}
           if(!exact.length||items.length===1){ev.preventDefault();pick(items[0]);return}}}
       if(ev.key==='Enter'){ev.preventDefault();closeS();resolve();goNext()}};
-    var sb=h('button',{class:'sbtn',type:'button','aria-label':'Search parts',onclick:function(){closeS();findDialog(!sale,apply,pn.value.trim())}},icon('search',18));
+    var sb=h('button',{class:'sbtn',type:'button','aria-label':'Search parts',onclick:function(){closeS();findDialog(!sale,apply,pn.value.trim(),(sale&&!ret)?inStock:null)}},icon('search',18));
     var rm=h('button',{class:'xrow',type:'button','aria-label':'Remove item',text:'×',onclick:function(){lines.splice(lines.indexOf(l),1);closeS();tr.remove();if(!lines.length)addRow();renumber();calc()}});
     tr.appendChild(h('td',{class:'sn'}));tr.appendChild(h('td',{},h('div',{class:'pnwrap'},pn,sb)));tr.appendChild(h('td',{},nm));tr.appendChild(h('td',{},co));
     if(sale)tr.appendChild(stockTd);
@@ -1252,16 +1340,19 @@ function viewMaster(){
   var root=h('div',{class:'wrap'});
   root.appendChild(pageHead('CATALOGUE','Part Master',[h('button',{class:'btn ghost',text:'Import list',onclick:importDialog}),h('button',{class:'btn',text:'+ Add part',onclick:function(){masterDialog()}})]));
   var q=h('input',{type:'search',placeholder:'Search part master',value:ui.mq,'aria-label':'Search part master'});root.appendChild(q);
-  root.appendChild(h('div',{class:'meta',text:'Your catalogue. Typing or picking a part number in a purchase fills the name, MRP and fitment from here.'}));
+  root.appendChild(h('div',{class:'meta',text:'Every part you have ever added, with its MRP history. An MRP with stock is active. When its stock reaches 0 it is deactivated and stays here as history. The Stock tab shows only parts in stock.'}));
   var holder=h('div',{style:'display:flex;flex-direction:column;gap:8px'});root.appendChild(holder);
-  function draw(){holder.textContent='';var s=ui.mq.trim().toLowerCase();
-    var all=data.master.filter(function(x){return !s||(x.partNo+' '+x.name+' '+(x.fit||'')+' '+(x.company||'')).toLowerCase().indexOf(s)>=0}).sort(function(a,b){return up(a.partNo)<up(b.partNo)?-1:1});
-    if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:data.master.length?'No parts match.':'The part master is empty. Add parts one by one, or use Import list to paste many parts at once.'})));return}
-    holder.appendChild(h('div',{class:'meta',text:all.length+' parts in master'}));
+  function draw(){holder.textContent='';var s=ui.mq.trim().toLowerCase(),qn=nk(ui.mq),ws=s.split(/\s+/).filter(Boolean),G0=pgroups().list;
+    var all=G0.filter(function(x){return gmatch(x,s,qn,ws)}).sort(function(a,b){return a.k<b.k?-1:1});
+    if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:G0.length?'No parts match.':'The part master is empty. Add parts one by one, or use Import list to paste many parts at once.'})));return}
+    holder.appendChild(h('div',{class:'meta',text:all.length+' parts · '+all.filter(function(x){return x.stock.length}).length+' in stock'}));
     var list=h('div',{class:'list'});
-    all.slice(0,ui.limit).forEach(function(x){var st=findPart(x.partNo,x.mrp);
-      list.appendChild(h('button',{class:'row',onclick:function(){masterDialog(x)}},h('div',{class:'rowl'},thumb(x),h('div',{style:'min-width:0'},h('div',{class:'pn',text:x.partNo}),h('div',{class:'meta ell',text:nameLine(x)}),h('div',{class:'meta',text:'MRP '+(x.mrp?money(x.mrp):'-')}))),
-        h('div',{class:'right meta',text:st?'In stock: '+num(st.qty):'Not in stock'})))});
+    all.slice(0,ui.limit).forEach(function(x){
+      var seen={},on=[],old=[];x.stock.forEach(function(p){var m=p.mrp||0;if(m&&!seen[m]){seen[m]=1;on.push(m)}});
+      x.batches.concat(x.mast).forEach(function(p){var m=p.mrp||0;if(m&&!seen[m]){seen[m]=1;old.push(m)}});
+      var tx=(on.length?'Active MRP '+on.map(money).join(', '):'No active MRP')+(old.length?' · Deactivated '+old.sort(function(a,b){return b-a}).map(money).join(', '):'');
+      list.appendChild(h('button',{class:'row',onclick:function(){partDetail(x)}},h('div',{class:'rowl'},thumb(x.img||x.rep),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,x.stock.length?null:h('span',{class:'tag s-off',text:'No stock'})),h('div',{class:'meta ell',text:nameLine(gdesc(x))}),h('div',{class:'meta',text:tx}))),
+        h('div',{class:'right'},x.stock.length?h('div',{class:'big',text:num(x.qty)}):h('div',{class:'meta',text:'Not in stock'}))))});
     holder.appendChild(list);
     if(all.length>ui.limit)holder.appendChild(h('button',{class:'btn ghost',text:'Show more ('+(all.length-ui.limit)+' left)',onclick:function(){ui.limit+=100;draw()}}))}
   q.oninput=function(){ui.mq=q.value;ui.limit=100;draw()};draw();return root}
