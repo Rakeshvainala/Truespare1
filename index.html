@@ -276,6 +276,11 @@ var data={parts:[],purchases:[],sales:[],payments:[],master:[],expenses:[],sretu
 var DKEY='truespare-draft-';
 function draftGet(type){try{var o=JSON.parse(localStorage.getItem(DKEY+type)||'null');return o&&o.lines&&o.lines.length?o:null}catch(e){return null}}
 function draftDel(type){try{localStorage.removeItem(DKEY+type)}catch(e){}}
+function cfg(){return data.settings.find(function(x){return x.id==='cfg'})||{id:'cfg'}}
+function brands(){return cfg().brands||[]}
+function saveBrands(b){put('settings',Object.assign({},cfg(),{brands:b}))}
+function hostOf(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}}
+function normUrl(u){u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;try{var o=new URL(u);return /^https?:$/.test(o.protocol)&&o.hostname.indexOf('.')>0?o.href:''}catch(e){return ''}}
 function maxDisc(){var c=data.settings.find(function(x){return x.id==='cfg'});return c?Number(c.maxDisc)||0:0}
                  // {col: CollectionReference} once the shared db answers
 
@@ -589,6 +594,11 @@ function viewStock(){
   [['all','All ('+(data.parts.length-cnt.off)+')'],['act','Active ('+cnt.act+')'],['slow','Slow moving ('+cnt.slow+')'],['dead','Dead stock ('+cnt.dead+')'],['off','Inactive ('+cnt.off+')'],['low','Low or out ('+cnt.low+')']].forEach(function(f){
     chips.appendChild(h('button',{class:'chip','aria-pressed':String(ui.filter===f[0]),text:f[1],onclick:function(){ui.filter=f[0];ui.limit=100;show()}}))});
   root.appendChild(chips);
+  var bset={};ix().cos.forEach(function(c){bset[c]=1});brands().forEach(function(b){bset[up(b.name)]=1});
+  var bsel=h('select',{'aria-label':'Filter by brand'},h('option',{value:'',text:'All brands'}),Object.keys(bset).sort().map(function(c){var o=h('option',{value:c,text:c});if(ui.brand===c)o.selected=true;return o}));
+  var ssel=h('select',{'aria-label':'Sort parts'},[['pn','Sort: Part number'],['brand','Sort: Brand'],['name','Sort: Part name'],['qty','Sort: Stock, lowest first'],['move','Sort: Last movement, oldest first']].map(function(x){var o=h('option',{value:x[0],text:x[1]});if((ui.sort||'pn')===x[0])o.selected=true;return o}));
+  bsel.onchange=function(){ui.brand=bsel.value;ui.limit=100;draw()};ssel.onchange=function(){ui.sort=ssel.value;ui.limit=100;draw()};
+  root.appendChild(h('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:8px'},bsel,ssel));
   var holder=h('div',{style:'display:flex;flex-direction:column;gap:8px'});root.appendChild(holder);
   function draw(){holder.textContent='';var s=ui.q.trim().toLowerCase(),qn=nk(ui.q),ws=s.split(/\s+/).filter(Boolean);
     var all=data.parts.filter(function(p){
@@ -596,7 +606,11 @@ function viewStock(){
       if(ui.filter==='all'){if(st==='off'&&!ui.q.trim())return false}
       else if(ui.filter==='low'){if(!isLow(p)||st==='off')return false}
       else if(ui.filter!==st)return false;
-      if(!s)return true;var hy=(p.partNo+' '+p.name+' '+(p.alias||'')+' '+(p.fit||'')+' '+(p.company||'')).toLowerCase();return (qn&&nk(p.partNo).indexOf(qn)>=0)||ws.every(function(w){return hy.indexOf(w)>=0})}).sort(function(a,b){return up(a.partNo)<up(b.partNo)?-1:1});
+      if(ui.brand){var bb=ui.brand;if(!(up(p.company||'')===bb||(p.fit+' '+(p.alias||'')+' '+p.name).toLowerCase().indexOf(bb.toLowerCase())>=0))return false}
+      if(!s)return true;var hy=(p.partNo+' '+p.name+' '+(p.alias||'')+' '+(p.fit||'')+' '+(p.company||'')).toLowerCase();return (qn&&nk(p.partNo).indexOf(qn)>=0)||ws.every(function(w){return hy.indexOf(w)>=0})});
+    var so=ui.sort||'pn',pnc=function(a,b){return up(a.partNo)<up(b.partNo)?-1:up(a.partNo)>up(b.partNo)?1:0};
+    all.sort(function(a,b){var r=0;if(so==='brand')r=up(a.company||'~')<up(b.company||'~')?-1:up(a.company||'~')>up(b.company||'~')?1:0;
+      else if(so==='name')r=up(a.name)<up(b.name)?-1:up(a.name)>up(b.name)?1:0;else if(so==='qty')r=a.qty-b.qty;else if(so==='move')r=pstat(b).days-pstat(a).days;return r||pnc(a,b)});
     if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:data.parts.length?'No parts match. Clear the search or filter.':'No parts yet. Tap + Add part, or enter a purchase bill and parts are added for you.'})));return}
     holder.appendChild(h('div',{class:'meta',text:all.length+' parts · stock value '+money(all.reduce(function(s,p){return s+p.qty*p.cost},0))}));
     var list=h('div',{class:'list'});
@@ -618,7 +632,7 @@ function partDialog(p){
   f.pn.onchange=function(){if(!isNew)return;var m=masterFor(f.pn.value,0);if(m){if(!f.nm.value)f.nm.value=m.name;if(!f.al.value)f.al.value=m.alias||'';if(!f.mrp.value&&m.mrp)f.mrp.value=m.mrp;if(!f.fit.value)f.fit.value=m.fit||'';if(!f.co.value)f.co.value=m.company||''}};
   var body=h('div',{class:'form'},field('Part number',f.pn),field('Part name',f.nm),field('Company',f.co),field('MRP (₹)',f.mrp),field('Buying price per piece (₹)',f.cost),field('Selling price (₹, optional)',f.sell),
     field('Quantity in stock',f.qty),field('Low stock alert at',f.min),field('Make / Model fitment',f.fit,'full'),field('Also known as (optional)',f.al,'full'));
-  body.children[body.children.length-2].style.gridColumn='1/-1';body.lastChild.style.gridColumn='1/-1';body.appendChild(photoField(photo,function(v){photo=v}));
+  body.children[body.children.length-2].style.gridColumn='1/-1';body.lastChild.style.gridColumn='1/-1';body.appendChild(lookupBlock(function(){return {partNo:f.pn.value,name:f.nm.value,company:f.co.value}}));body.appendChild(photoField(photo,function(v){photo=v}));
   var wrap=h('div',{class:'dlg',style:'padding:0'},body,err,isNew?null:historyBlock(p.partNo));
   var acts=[];
   if(!isNew){
@@ -662,17 +676,21 @@ function billsView(col,type,sub,btn){
   root.appendChild(pageHead(HD[0],HD[1],h('button',{class:'btn',text:'+ '+btn,onclick:function(){ui.sub=sub;show()}})));
   var all=data[col].slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts});
   var bq=h('input',{type:'search',placeholder:'Search bill number, name, phone or part',autocomplete:'off','aria-label':'Search bills',value:ui['bq'+type]||''}),box=h('div',{style:'display:flex;flex-direction:column;gap:8px'});
-  root.appendChild(bq);root.appendChild(box);
+  var mchips=h('div',{class:'chips'}),MODES=[['all','All'],['no','Bill number'],['who',sale||type==='sreturn'?'Customer':'Supplier'],['part','Part']];
+  function paintModes(){mchips.textContent='';MODES.forEach(function(m){mchips.appendChild(h('button',{type:'button',class:'chip','aria-pressed':String((ui['bm'+type]||'all')===m[0]),text:m[1],onclick:function(){ui['bm'+type]=m[0];paintModes();draw()}}))})}
+  root.appendChild(bq);root.appendChild(mchips);root.appendChild(box);paintModes();
   function hay(b){return (String(b.billNo)+' '+(b.customer||b.supplier||'')+' '+(b.shop||'')+' '+(b.phone||'')+' '+(b.remarks||'')+' '+b.lines.map(function(l){return l.partNo+' '+l.name+' '+(l.company||'')}).join(' ')).toLowerCase()}
   function draw(){box.textContent='';var s=bq.value.trim().toLowerCase(),qn=nk(bq.value),ws=s.split(/\s+/).filter(Boolean),res=all;
     var byNo={};
-    if(s){res=all.filter(function(b){if(qn&&nk(b.billNo).indexOf(qn)>=0){byNo[b.id]=1;return true}var t=hay(b);return ws.every(function(w){return t.indexOf(w)>=0})});
+    var md=ui['bm'+type]||'all';
+    function hayM(b){if(md==='who')return ((b.customer||b.supplier||'')+' '+(b.shop||'')+' '+(b.phone||'')).toLowerCase();if(md==='part')return b.lines.map(function(l){return l.partNo+' '+l.name+' '+(l.company||'')}).join(' ').toLowerCase();return hay(b)}
+    if(s){res=all.filter(function(b){if(md!=='who'&&md!=='part'&&qn&&nk(b.billNo).indexOf(qn)>=0){byNo[b.id]=1;return true}if(md==='no')return false;var t=hayM(b);return ws.every(function(w){return t.indexOf(w)>=0})});
       res=res.filter(function(b){return byNo[b.id]}).concat(res.filter(function(b){return !byNo[b.id]}))}
-    function why(b){if(!s||byNo[b.id])return '';var w=ws[0]||'',l=b.lines.find(function(x){return (x.partNo+' '+x.name+' '+(x.company||'')).toLowerCase().indexOf(w)>=0});
+    function why(b){if(!s||byNo[b.id]||md!=='all')return '';var w=ws[0]||'',l=b.lines.find(function(x){return (x.partNo+' '+x.name+' '+(x.company||'')).toLowerCase().indexOf(w)>=0});
       return l?'Not bill number. Matched part: '+l.partNo+' '+l.name:'Not bill number. Matched name, phone or notes.'}
     var shown=res.slice(0,150);
     box.appendChild(h('div',{class:'meta',text:s?res.length+' of '+all.length+' bills match':all.length+' bills'}));
-    box.appendChild(h('div',{class:'list'},shown.length?shown.reduce(function(a,b){a.push(billRow(b,type));var y=why(b);if(y)a.push(h('div',{class:'meta',style:'padding:0 14px 10px',text:y}));return a},[]):h('div',{class:'empty',text:s?'No bill matches. Try the bill number, a name or a part.':sale?'No sales yet. Tap + New sale to make the first bill.':type==='purchase'?'No purchase bills yet. Old bills can be entered with their original dates.':'No returns yet. Tap + to record one.'})));
+    box.appendChild(h('div',{class:'list'},shown.length?shown.reduce(function(a,b){a.push(billRow(b,type));var y=why(b);if(y)a.push(h('div',{class:'meta',style:'padding:0 14px 10px',text:y}));return a},[]):h('div',{class:'empty',text:s?(md==='no'?'No bill number contains '+bq.value.trim()+'.':'No bill matches. Try the bill number, a name or a part.'):sale?'No sales yet. Tap + New sale to make the first bill.':type==='purchase'?'No purchase bills yet. Old bills can be entered with their original dates.':'No returns yet. Tap + to record one.'})));
     if(res.length>150)box.appendChild(h('div',{class:'meta',text:'Showing the latest 150 matches. Type more to narrow down.'}))}
   bq.oninput=function(){ui['bq'+type]=bq.value;draw()};draw();
   return root}
@@ -1300,14 +1318,40 @@ function saveFile(name,payload,okMsg){
     ui.backupMsg=e&&e.code==='declined'?'Download cancelled.':'Could not save the file ('+((e&&e.code)||'error')+'). Try again.';show()})}
 function exportJson(){var o={app:'truespare-shop',version:1,exportedAt:new Date().toISOString(),data:{}};COLS.forEach(function(c){o.data[c]=data[c]});
   saveFile('TrueSpare-backup-'+today()+'.json',JSON.stringify(o),'Backup saved. Keep this file safe')}
+function lookupBlock(get){
+  var box=h('div',{style:'grid-column:1/-1'},h('div',{class:'stitle',style:'margin:6px 0',text:'Look up compatible vehicles online'}));
+  var row=h('div',{class:'pbtns'}),note=h('div',{class:'meta'});
+  function link(label,mk,hl){var a=h('a',{class:'btn '+(hl?'':'ghost')+' sm',target:'_blank',rel:'noopener',href:'#',text:label});
+    a.addEventListener('click',function(ev){var g=get(),q=(g.partNo||'').trim()+' '+(g.name||'').trim();if(!q.trim()){ev.preventDefault();note.textContent='Enter the part number or name first.';return}note.textContent='';a.href=mk(q.trim(),g)});return a}
+  row.appendChild(link('Google: all sites',function(q,g){return 'https://www.google.com/search?q='+encodeURIComponent(q+' '+(g.company||'')+' compatible vehicles')}));
+  brands().forEach(function(b){var host=hostOf(b.url),hl=up(get().company||'')===up(b.name);
+    row.appendChild(link(b.name+' site search',function(q){return 'https://www.google.com/search?q='+encodeURIComponent((host?'site:'+host+' ':b.name+' ')+q)},hl));
+    if(b.url)row.appendChild(h('a',{class:'btn ghost sm',target:'_blank',rel:'noopener',href:b.url,text:'Open '+b.name+' website'}))});
+  box.appendChild(row);box.appendChild(note);
+  if(!brands().length)box.appendChild(h('div',{class:'meta',text:'Add brand websites in the Import / Export tab to search them from here.'}));
+  return box}
+function brandCard(){var nm=inp('bName','text','',{placeholder:'e.g. TVS',autocomplete:'off'}),ur=inp('bUrl','text','',{placeholder:'e.g. tvsmotor.com',autocomplete:'off',inputmode:'url'}),msg=h('div',{class:'meta'});
+  var list=h('div',{class:'list'});
+  brands().forEach(function(b,i){list.appendChild(h('div',{class:'row',style:'cursor:default'},h('div',{class:'rowl'},h('div',{},h('div',{class:'pn',text:b.name}),h('div',{class:'meta',text:b.url||'No website'}))),
+    h('div',{class:'right',style:'display:flex;gap:6px;align-items:center'},b.url?h('a',{class:'btn ghost sm',href:b.url,target:'_blank',rel:'noopener',text:'Open'}):null,twoTap('Remove',function(){var a=brands().slice();a.splice(i,1);saveBrands(a);show()}))))});
+  var card=h('div',{class:'ecard'},h('div',{class:'meta',text:'Add brand websites. In a part, tap the brand button to search that website for the part number and see compatible vehicles. Stock can also be filtered by brand.'}),
+    brands().length?list:null,
+    h('div',{class:'form'},field('Brand name',nm),field('Website',ur)),
+    h('div',{class:'bar'},h('button',{class:'btn',text:'Add brand',onclick:function(){var n=nm.value.trim().toUpperCase(),u=normUrl(ur.value);
+      if(!n){msg.textContent='Enter the brand name.';return}if(ur.value.trim()&&!u){msg.textContent='That website address does not look right.';return}
+      if(brands().some(function(b){return up(b.name)===n})){msg.textContent='This brand is already added.';return}
+      saveBrands(brands().concat({name:n,url:u}));show()}}),
+      brands().length?null:h('button',{class:'btn ghost',text:'Add Hero, Bajaj, TVS, Honda',onclick:function(){saveBrands([{name:'HERO',url:'https://www.heromotocorp.com'},{name:'BAJAJ',url:'https://www.bajajauto.com'},{name:'TVS',url:'https://www.tvsmotor.com'},{name:'HONDA',url:'https://www.honda2wheelersindia.com'}]);show()}})),msg);
+  return h('div',{class:'sect'},h('div',{class:'stitle',text:'Brand websites'}),card)}
 function discCard(){var x=inp('maxDisc','number',maxDisc()||'',{min:0,step:'any',inputmode:'decimal',placeholder:'e.g. 10','aria-label':'Maximum retail discount percent'}),msg=h('div',{class:'meta',text:maxDisc()?'Current limit: '+maxDisc()+'%':'No limit set.'});
   return h('div',{class:'sect'},h('div',{class:'stitle',text:'Bill discount limit'}),h('div',{class:'ecard'},
     h('div',{class:'meta',text:'On a sale bill, a bill discount above this % shows a warning. The bill can still be saved. Leave empty for no limit.'}),
-    h('div',{class:'bar'},h('div',{style:'width:110px'},x),h('button',{class:'btn',text:'Save limit',onclick:function(){var v=Math.max(0,Number(x.value)||0);put('settings',{id:'cfg',maxDisc:v});msg.textContent=v?'Saved. Limit is '+v+'%':'Saved. No limit.'}})),msg))}
+    h('div',{class:'bar'},h('div',{style:'width:110px'},x),h('button',{class:'btn',text:'Save limit',onclick:function(){var v=Math.max(0,Number(x.value)||0);put('settings',Object.assign({},cfg(),{maxDisc:v}));msg.textContent=v?'Saved. Limit is '+v+'%':'Saved. No limit.'}})),msg))}
 function viewData(){
   var root=h('div',{class:'wrap'});root.appendChild(pageHead('DATA','Import / Export'));
   root.appendChild(h('div',{class:'ecard'},h('h2',{text:'Move data between devices or apps'}),
     h('p',{class:'meta',style:'margin:0',text:'Export backup saves all parts, bills, payments, expenses and the part master in one file. Import backup reads that file into this app. Records with the same id are overwritten and nothing is deleted. Use this to bring data from the old Claude page into this app.'})));
+  root.appendChild(brandCard());
   root.appendChild(discCard());
   root.appendChild(backupCard());
   root.appendChild(h('div',{class:'sect'},h('div',{class:'stitle',text:'Excel'}),h('div',{class:'ecard'},
