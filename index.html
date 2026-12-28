@@ -70,7 +70,8 @@ button.row:hover{background:var(--accent-soft)}
 .right{text-align:right;font-variant-numeric:tabular-nums}
 .big{font-family:var(--head);font-weight:700;font-size:1.05rem}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
-.t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
+.t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.bn{font-size:11px;font-weight:500;color:var(--muted);white-space:normal;max-width:150px;margin-left:auto;margin-top:2px}.bn.bad{color:var(--bad)}
+.items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
 .l-hero{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}.l-lab{font-size:.8rem;color:var(--muted)}.l-big{font-size:2rem;font-weight:700;letter-spacing:-.02em;color:var(--accent);font-family:var(--head)}
 .l-kp{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}.l-kp div{font-size:.78rem;color:var(--muted)}.l-kp b{display:block;font-size:1rem;color:var(--fg);margin-top:1px}
 .l-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.l-mon{display:flex;justify-content:space-between;font-size:.74rem;letter-spacing:.08em;color:var(--muted);margin:14px 2px 6px;font-weight:600}
@@ -859,7 +860,12 @@ function entryForm(type,E){
         mr=inp(null,'number',l.mrp||'',{class:'w-m',min:0,step:'any',inputmode:'decimal','aria-label':'MRP'}),
         dis=inp(null,'number',l.disc||'',{class:'w-d',step:'any',inputmode:'decimal','aria-label':'Discount percent'}),
         rate=inp(null,'number',l.rate||'',{class:'w-r',min:0,step:'any',inputmode:'decimal','aria-label':'Net rate'});
-    function upd(){amt.textContent=money(r2(l.qty*l.rate));if(sale)stockTd.textContent=l.partId?num(l.stock):'-';calc()}
+    function bnote(){var o=amt.querySelector('.bn');if(o)o.remove();if(!sale||!(l.cost>0)||!l.partId)return;
+      var pc=l.mrp>0?r2((1-l.cost/l.mrp)*100):null,pr=r2(l.rate-l.cost),t='Buy '+money(l.cost)+(pc!==null?' ('+pc+'% off MRP)':'');
+      if(l.rate>0){t+=pr>=0?' · Profit '+money(pr)+'/pc':' · Loss '+money(-pr)+'/pc'}
+      if(l.mrp>0&&l.rate>l.mrp+0.005)t+=' · Above MRP';
+      amt.appendChild(h('div',{class:'bn'+(pr<0&&l.rate>0?' bad':''),text:t}))}
+    function upd(){amt.textContent=money(r2(l.qty*l.rate));bnote();if(sale)stockTd.textContent=l.partId?num(l.stock):'-';calc()}
     function fromDisc(){if(l.mrp){l.rate=r2(l.mrp*(1-(Number(l.disc)||0)/100));rate.value=l.rate||''}}
     qty.oninput=function(){l.qty=Number(qty.value)||0;upd()};
     dis.oninput=function(){l.disc=Number(dis.value)||0;fromDisc();upd()};
