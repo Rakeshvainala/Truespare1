@@ -105,8 +105,9 @@ th{color:var(--muted);font-weight:600;font-size:.72rem;text-transform:uppercase;
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);padding:0;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog{overflow:hidden;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
-#dlgBody{max-height:calc(100vh - 34px);max-height:calc(100dvh - 34px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-#dlgBody>.acts{position:sticky;bottom:0;margin:0 -16px -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);z-index:3}
+#dlgBody{padding:0;gap:0;overflow:hidden;max-height:calc(100vh - 34px);max-height:calc(100dvh - 34px)}
+.dscroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px;display:flex;flex-direction:column;gap:12px}
+#dlgBody>.acts{flex:none;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}
 .xl{overflow-wrap:anywhere}
 .dlg{padding:16px;display:flex;flex-direction:column;gap:12px}
 .dlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -486,8 +487,10 @@ function refresh(){ if(/New$/.test(ui.sub||''))return; var y=window.scrollY;
 /* ---------- modal ---------- */
 var dlg=document.getElementById('dlg'),dlgBody=document.getElementById('dlgBody');
 dlg.addEventListener('close',function(){document.documentElement.style.overflow=''});
-function modal(title,body,acts){dlgBody.textContent='';dlgBody.appendChild(h('h2',{text:title}));dlgBody.appendChild(body);
-  if(acts)dlgBody.appendChild(h('div',{class:'acts'},acts));if(!dlg.open){dlg.showModal();document.documentElement.style.overflow='hidden'}dlgBody.scrollTop=0;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
+function dlgFit(){var vv=window.visualViewport,H=Math.min(window.innerHeight,vv?vv.height:9999)-34;if(H>200){dlg.style.maxHeight=(H+2)+'px';dlgBody.style.maxHeight=H+'px'}}
+if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){if(dlg.open)dlgFit()});
+function modal(title,body,acts){dlgBody.textContent='';dlgBody.appendChild(h('div',{class:'dscroll'},h('h2',{text:title}),body));dlgFit();
+  if(acts)dlgBody.appendChild(h('div',{class:'acts'},acts));if(!dlg.open){dlg.showModal();document.documentElement.style.overflow='hidden'}if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
 function closeModal(){if(dlg.open)dlg.close()}
 function twoTap(label,fn){var armed=false;var b=h('button',{class:'btn danger sp',text:label,onclick:function(){
   if(!armed){armed=true;b.textContent='Tap again to confirm';return}fn()}});return b}
