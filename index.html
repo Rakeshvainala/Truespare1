@@ -748,10 +748,9 @@ function viewStock(){
     holder.appendChild(h('div',{class:'meta',text:all.length+' parts in stock · stock value '+money(all.reduce(function(s,x){return s+x.val},0))}));
     var list=h('div',{class:'list'});
     all.slice(0,ui.limit).forEach(function(x){
-      var tags=[x.qty<=x.min?h('span',{class:'tag t-low',text:'Low'}):null,x.st==='act'?null:h('span',{class:'tag s-'+x.st,text:STL[x.st]})];
+      var low=x.qty<=x.min;
       list.appendChild(h('button',{class:'row',onclick:function(){partDetail(x)}},
-        h('div',{class:'rowl'},thumb(x.img||x.stock[0]),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,tags),h('div',{class:'meta',text:nm1(x)}),xlines(x),
-          h('div',{class:'bls'},x.stock.map(function(p){var ps=pstat(p);return h('div',{class:'bl'},h('span',{text:'MRP '+(p.mrp?money(p.mrp):'-')+' · Cost '+money(p.cost)+(p.sell>0?' · Sell '+money(p.sell):'')}),h('b',{text:'x '+num(p.qty)}),ps.st==='act'?null:h('span',{class:'tag s-'+ps.st,text:STL[ps.st]}))})))),
+        h('div',{class:'rowl'},thumb(x.img||x.stock[0]),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,low?h('span',{class:'tag t-low',text:'Low'}):null),h('div',{class:'meta',text:nm1(x)}),xlines(x))),
         h('div',{class:'right'},h('div',{class:'big',text:num(x.qty)}),h('div',{class:'meta',text:'min '+num(x.min)}))))});
     holder.appendChild(list);
     if(all.length>ui.limit)holder.appendChild(h('button',{class:'btn ghost',text:'Show more ('+(all.length-ui.limit)+' left)',onclick:function(){ui.limit+=100;draw()}}))}
