@@ -1316,16 +1316,16 @@ function waDialog(p,opt){opt=opt||{};
   modal(opt.title||('WhatsApp reminder to '+p.name),h('div',{class:'dlg',style:'padding:0'},h('div',{class:'form'},field('Phone',ph),field('Message',ta)),note),
     [h('button',{class:'btn ghost',text:'Close',onclick:closeModal}),cp,go])}
 function billWaMsg(b){
-  var L=['*TrueSpare*','Bill: '+b.billNo,'Date: '+fmtDate(b.date),'Customer: '+(b.customer||'Walk-in')+(b.shop?' ('+b.shop+')':''),''];
-  b.lines.forEach(function(l,i){L.push((i+1)+'. '+(l.name||l.partNo)+' x'+num(l.qty)+' = '+money(r2(l.qty*l.rate)))});
-  L.push('');if(b.billDisc>0)L.push('Discount: '+money(b.billDisc)+' ('+num(b.billDiscPct)+'%)');
-  if(b.round)L.push('Round off: '+money(b.round));
-  L.push('*Total: '+money(b.total)+'*');
+  var L=['*TrueSpare* · '+b.billNo+' · '+fmtDate(b.date),(b.customer||'Walk-in')+(b.shop?' ('+b.shop+')':'')];
+  b.lines.forEach(function(l){L.push((l.name||l.partNo)+' x'+num(l.qty)+' = '+money(r2(l.qty*l.rate)))});
+  if(b.billDisc>0)L.push('Discount '+money(b.billDisc));
+  L.push('*Total '+money(b.total)+'*');
   var pd=[];if(b.cash)pd.push('Cash '+money(b.cash));if(b.upi)pd.push('UPI '+money(b.upi));if(b.card)pd.push('Card '+money(b.card));
-  if(pd.length)L.push('Paid: '+pd.join(', '));
-  var cr=r2(b.total-b.cash-b.upi-(b.card||0));if(cr>0.005)L.push('Credit on this bill: '+money(cr));
-  if(b.customer){var rows=customerRows(b.customer),bal=rows.length?rows[rows.length-1].bal:0;if(bal>0.005)L.push('Total pending: '+money(bal))}
-  L.push('','Thank you!');return L.join('\n')}
+  var cr=r2(b.total-b.cash-b.upi-(b.card||0)),bal=0;
+  if(b.customer){var rows=customerRows(b.customer);bal=rows.length?rows[rows.length-1].bal:0}
+  var st=pd.slice();if(cr>0.005)st.push('Credit '+money(cr));if(bal>0.005&&Math.abs(bal-cr)>0.005)st.push('Total pending '+money(bal));
+  if(st.length)L.push(st.join(' · '));
+  L.push('Thank you!');return L.join('\n')}
 function waBtn(p,cls){return h('button',{type:'button',class:'btn sm wa '+(cls||''),text:'WhatsApp',onclick:function(e){e.stopPropagation();waDialog(p)}})}
 function dueSince(rows){var since=null;rows.forEach(function(r){if(r.bal<=0.005)since=null;else if(since===null)since=r.date});return since}
 function viewCredit(){
