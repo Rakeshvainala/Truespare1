@@ -487,7 +487,8 @@ function refresh(){ if(/New$/.test(ui.sub||''))return; var y=window.scrollY;
 
 /* ---------- modal ---------- */
 var dlg=document.getElementById('dlg'),dlgBody=document.getElementById('dlgBody');
-dlg.addEventListener('close',function(){document.documentElement.style.overflow=''});
+var retPart=null;
+dlg.addEventListener('close',function(){if(dlg.open)return;document.documentElement.style.overflow='';var k=retPart;retPart=null;if(k){var x=pgroups().m[k];if(x)partDetail(x)}});
 function dlgFit(){var vv=window.visualViewport,H=Math.min(window.innerHeight,vv?vv.height:9999)-34;if(H>200){dlg.style.maxHeight=(H+2)+'px';dlgBody.style.maxHeight=H+'px'}}
 if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){if(dlg.open)dlgFit()});
 function modal(title,body,acts){dlgBody.textContent='';dlgBody.appendChild(h('div',{class:'dscroll'},h('h2',{text:title}),body));dlgFit();
@@ -646,7 +647,7 @@ function partDetail(x){
   function lastBuy(p){var b=bought.find(function(r){return (r.mrp||0)===(p.mrp||0)});return b?b.date:(p.added||'')}
   var inS=x.stock.slice().sort(function(a,b){var da=lastBuy(a),db=lastBuy(b);return da<db?1:da>db?-1:(b.mrp||0)-(a.mrp||0)}),
       outS=x.batches.filter(function(p){return !(p.qty>0)}).sort(function(a,b){return (b.mrp||0)-(a.mrp||0)}),
-      order=inS.concat(outS),sel=order[0]||null,latest=inS[0]||null;
+      order=inS.length?inS:outS,sel=order[0]||null,latest=inS[0]||null;
   var top=h('div',{style:'display:flex;flex-direction:column;gap:12px'});
   function tile(k,v,cls){return h('div',{class:'tile'+(cls?' '+cls:'')},h('div',{class:'k',text:k}),h('div',{class:'v',text:v}))}
   function paint(){top.textContent='';var p=sel,d=gdesc(x),fit=(p&&p.fit)||x.fit,al=(p&&p.alias)||x.alias;
@@ -658,19 +659,20 @@ function partDetail(x){
       top.appendChild(h('div',{class:'tiles'},tile('MRP',p.mrp?money(p.mrp):'-'),tile('Selling price',p.sell>0?money(p.sell):'Not set'),tile('Buying cost',money(p.cost)+(bd!==null?' ('+bd+'% off)':'')),
         tile('Current stock',on?num(p.qty)+(x.qty>p.qty?' (total '+num(x.qty)+')':''):'0 · deactivated',on&&p.qty<=(p.min==null?2:p.min)?'low':''),tile('Low stock at',num(p.min==null?2:p.min)),tile('Status',on?STL[pstat(p).st]:'Deactivated'),
         tile('Fits',fit||'Not added','wide'),tile('Also known as',al||'Not added','wide')));
-      var acts=h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},h('button',{class:'btn ghost',type:'button',text:'Edit this MRP',onclick:function(){closeModal();partDialog(p)}}));
+      var acts=h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},h('button',{class:'btn ghost',type:'button',text:'Edit this MRP',onclick:function(){retPart=x.k;closeModal();partDialog(p)}}));
       var m=x.mast.find(function(m){return (m.mrp||0)===(p.mrp||0)})||x.mast[0];
-      if(m)acts.appendChild(h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){closeModal();masterDialog(m)}}));
+      if(m)acts.appendChild(h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){retPart=x.k;closeModal();masterDialog(m)}}));
       top.appendChild(acts)}
     else{top.appendChild(h('div',{class:'tiles'},tile('Fits',x.fit||'Not added','wide'),tile('Also known as',x.alias||'Not added','wide')));
       top.appendChild(h('div',{class:'meta',text:'No stock entry yet. This part is only in the part master.'}));
-      if(x.mast[0])top.appendChild(h('div',{},h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){closeModal();masterDialog(x.mast[0])}})))}}
+      if(x.mast[0])top.appendChild(h('div',{},h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){retPart=x.k;closeModal();masterDialog(x.mast[0])}})))}}
   paint();
   var chg=[],pv=null;bought.slice().reverse().forEach(function(r){var key=(r.mrp||0)+'|'+r.rate;if(key!==pv){chg.push(r);pv=key}});chg.reverse();
   var T=function(cols,rows){return h('table',{},h('tr',{},cols.map(function(c){return h('th',{class:c[1]||'',text:c[0]})})),rows)};
   var hbs=h('div',{style:'display:flex;flex-direction:column;gap:8px'},
     histBox('Price history',chg,function(rs){return T([['Date'],['MRP'],['Buying rate'],['Disc %']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{text:r.mrp?money(r.mrp):'-'}),h('td',{text:money(r.rate)}),h('td',{text:r.mrp?num(r.disc):'-'}))}))}),
     histBox('Purchase history',bought,function(rs){return T([['Date'],['Bill','l'],['Supplier','l'],['Qty'],['MRP'],['Disc %'],['Rate']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:r.mrp?money(r.mrp):'-'}),h('td',{text:r.mrp?num(r.disc):'-'}),h('td',{text:money(r.rate)}))}))}),
+    inS.length&&outS.length?histBox('Old MRPs, no stock',outS,function(rs){return T([['MRP'],['Cost'],['Last move'],['']],rs.map(function(p){var ps=pstat(p);return h('tr',{},h('td',{text:money(p.mrp||0)}),h('td',{text:money(p.cost)}),h('td',{text:ps.date?fmtDate(ps.date):'-'}),h('td',{},h('button',{class:'btn ghost sm',type:'button',text:'Edit',onclick:function(){retPart=x.k;closeModal();partDialog(p)}})))}))}):null,
     histBox('Sale history',sold,function(rs){return T([['Date'],['Bill','l'],['Customer','l'],['Qty'],['Rate'],['Disc %']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:money(r.rate)}),h('td',{text:r.mrp?num(r.disc):'-'}))}))}));
   var body=h('div',{style:'display:flex;flex-direction:column;gap:14px'},top,h('div',{class:'stitle',text:'Part history'}),hbs);
   modal('Part details',body,[h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
@@ -765,7 +767,7 @@ function partDialog(p){
   var body=h('div',{class:'form'},field('Part number',f.pn),field('Part name',f.nm),field('Company',f.co),field('MRP (₹)',f.mrp),field('Buying price per piece (₹)',f.cost),field('Selling price (₹, optional)',f.sell),
     field('Quantity in stock',f.qty),field('Low stock alert at',f.min),field('Make / Model fitment',f.fit,'full'),field('Also known as (optional)',f.al,'full'));
   body.children[body.children.length-2].style.gridColumn='1/-1';body.lastChild.style.gridColumn='1/-1';body.appendChild(lookupBlock(function(){return {partNo:f.pn.value,name:f.nm.value,company:f.co.value}}));body.appendChild(photoField(photo,function(v){photo=v}));
-  var wrap=h('div',{class:'dlg',style:'padding:0'},body,err,isNew?null:historyBlock(p.partNo));
+  var wrap=h('div',{class:'dlg',style:'padding:0'},body,err);
   var acts=[];
   if(!isNew){
     acts.push(twoTap('Delete',function(){del('parts',p.id);closeModal();show()}));
@@ -1405,7 +1407,8 @@ function masterDialog(x){
   var pn=inp('mPn','text',x.partNo),nm=inp('mNm','text',x.name),mr=inp('mMrp','number',x.mrp||'',{min:0,step:'any',inputmode:'decimal'}),al=inp('mAlias','text',x.alias||'',{placeholder:'e.g. Disc pad, Brake shoe'}),ft=inp('mFit','text',x.fit||'',{placeholder:'e.g. Splendor, Passion'}),co=inp('mCo','text',x.company||'',{list:'coList',autocomplete:'off',placeholder:'e.g. HONDA, TVS, BAJAJ, BOSCH'});var err=h('div',{class:'err',hidden:true});
   var photo=own(x).slice();
   var form=h('div',{class:'form'},field('Part number',pn),field('Part name',nm),field('Company',co),field('MRP (₹)',mr),field('Make / Model fitment',ft,'full'),field('Also known as (optional)',al,'full'),photoField(photo,function(v){photo=v}));
-  modal(isNew?'Add to part master':'Edit master part',h('div',{class:'dlg',style:'padding:0'},form,err,isNew?null:historyBlock(x.partNo)),
+  var stk=isNew?null:(function(){var q=0,t=0;data.parts.forEach(function(p){if(up(p.partNo)===up(x.partNo)&&p.qty>0){t+=p.qty;if((Number(p.mrp)||0)===(Number(x.mrp)||0))q+=p.qty}});return h('div',{class:'tiles'},h('div',{class:'tile'},h('div',{class:'k',text:'Current stock (this MRP)'}),h('div',{class:'v',text:q>0?String(num(q)):'0 · deactivated'})),h('div',{class:'tile'},h('div',{class:'k',text:'Total stock (all MRPs)'}),h('div',{class:'v',text:String(num(t))})))})();
+  modal(isNew?'Add to part master':'Edit master part',h('div',{class:'dlg',style:'padding:0'},stk,form,err),
     [isNew?null:twoTap('Delete',function(){del('master',x.id);closeModal();show()}),h('button',{class:'btn ghost',text:'Cancel',onclick:closeModal}),h('button',{class:'btn',text:'Save',onclick:function(){
       var m=Number(mr.value)||0;if(!pn.value.trim()||!nm.value.trim()){err.textContent='Enter the part number and part name.';err.hidden=false;return}
       var dup=data.master.find(function(y){return up(y.partNo)===up(pn.value)&&(Number(y.mrp)||0)===m});if(dup&&(!x.id||dup.id!==x.id)){err.textContent='This part number with the same MRP is already in the master.';err.hidden=false;return}
