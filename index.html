@@ -71,6 +71,7 @@ button.row:hover{background:var(--accent-soft)}
 .big{font-family:var(--head);font-weight:700;font-size:1.05rem}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
 .t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.bn{font-size:11px;font-weight:500;color:var(--muted);white-space:normal;max-width:150px;margin-left:auto;margin-top:2px}.bn.bad{color:var(--bad)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tile{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--bg);min-width:0}.tile .k{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.tile .v{font-size:1rem;font-weight:700;margin-top:2px;overflow-wrap:anywhere}.tile.wide{grid-column:1/-1}.tile.wide .v{font-size:.9rem;font-weight:600}.tile.low .v{color:var(--bad)}.mchips{display:flex;gap:8px;flex-wrap:wrap}.mc{border:1px solid var(--line);border-radius:12px;padding:7px 12px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left}.mc small{display:block;font-size:.68rem;font-weight:600;color:var(--good)}.mc[aria-pressed=true]{background:var(--fg);color:var(--bg)}.mc[aria-pressed=true] small{color:var(--bg)}.mc.off{opacity:.55}.mc.off small{color:var(--muted)}.hbox{border:1px solid var(--line);border-radius:12px;overflow:hidden}.hbox>button{width:100%;display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg);border:0;color:inherit;font:inherit;font-weight:700;text-align:left}.hbox .hb{padding:8px 12px 12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.hbox .hb[hidden]{display:none}
 .bls{display:flex;flex-direction:column;gap:2px;margin-top:3px}.bl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}.bl b{color:var(--fg)}.pdr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.pdr.off{opacity:.7}.ordh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--accent-soft)}.ord{display:grid;grid-template-columns:auto minmax(0,1fr) 72px;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}.ord input.rq{width:72px;text-align:right}.ord input[type=checkbox]{width:20px;height:20px}
 .items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
 .l-hero{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}.l-lab{font-size:.8rem;color:var(--muted)}.l-big{font-size:2rem;font-weight:700;letter-spacing:-.02em;color:var(--accent);font-family:var(--head)}
@@ -632,24 +633,47 @@ function nm1(d){return (d.company?d.company+' · ':'')+d.name}
 function xlines(d){return [d.alias?h('div',{class:'meta xl',text:'Also known as: '+d.alias}):null,d.fit?h('div',{class:'meta xl',text:'Fits: '+d.fit}):null]}
 function gdesc(x){return {company:x.company,name:x.name,alias:x.alias,fit:x.fit}}
 
+function histBox(title,rows,build){
+  var open=false,body=h('div',{class:'hb'}),arrow=h('i',{text:'▾',style:'font-style:normal;color:var(--accent)'}),lim=10;
+  function paint(){body.textContent='';if(!rows.length){body.appendChild(h('div',{class:'meta',text:'Nothing yet.'}));return}
+    body.appendChild(h('div',{class:'scroll'},build(rows.slice(0,lim))));
+    if(rows.length>lim)body.appendChild(h('button',{class:'btn ghost sm',type:'button',text:'Show more ('+(rows.length-lim)+' left)',onclick:function(){lim+=10;paint()}}))}
+  body.hidden=true;
+  var hd=h('button',{type:'button','aria-expanded':'false',onclick:function(){open=!open;hd.setAttribute('aria-expanded',String(open));arrow.textContent=open?'▴':'▾';body.hidden=!open;if(open)paint()}},h('span',{text:title+(rows.length?' ('+rows.length+')':'')}),arrow);
+  return h('div',{class:'hbox'},hd,body)}
 function partDetail(x){
-  var d=gdesc(x),rows=[];
-  var body=h('div',{class:'dlg',style:'padding:0'},
-    h('div',{class:'rowl'},thumb(x.img||x.rep),h('div',{style:'min-width:0'},h('div',{class:'pn',text:x.partNo}),h('div',{class:'meta',text:nm1(d)}),xlines(d))),
-    h('h2',{text:'Stock by MRP'}));
-  var all=x.stock.concat(x.batches.filter(function(p){return !(p.qty>0)}));
-  if(!all.length)body.appendChild(h('div',{class:'meta',text:'No stock entry yet. This part is only in the part master.'}));
-  all.forEach(function(p){var on=p.qty>0,ps=pstat(p),bd=p.mrp>0&&p.cost>0?r2((1-p.cost/p.mrp)*100):null;
-    body.appendChild(h('div',{class:'pdr'+(on?'':' off')},
-      h('div',{style:'min-width:0'},h('div',{},h('b',{text:'MRP '+(p.mrp?money(p.mrp):'-')}),h('span',{class:'tag '+(on?(ps.st==='act'?'t-loose':'s-'+ps.st):'s-off'),text:on?STL[ps.st]:'Deactivated'})),
-        h('div',{class:'meta',text:'Cost '+money(p.cost)+(bd!==null?' ('+bd+'% off)':'')+(p.sell>0?' · Sell '+money(p.sell):'')+(on?' · stock '+num(p.qty):' · no stock')+(ps.date?' · last move '+fmtDate(ps.date):'')})),
-      h('button',{class:'btn ghost sm',text:'Edit',onclick:function(){closeModal();partDialog(p)}})))});
-  body.appendChild(h('h2',{text:'Part master'}));
-  if(!x.mast.length)body.appendChild(h('div',{class:'meta',text:'Not added to the part master separately. Details come from the stock entries above.'}));
-  x.mast.slice().sort(function(a,b){return (b.mrp||0)-(a.mrp||0)}).forEach(function(m){
-    body.appendChild(h('div',{class:'pdr'},h('div',{class:'meta',text:'MRP '+(m.mrp?money(m.mrp):'-')+' · '+nameLine(m)}),h('button',{class:'btn ghost sm',text:'Edit',onclick:function(){closeModal();masterDialog(m)}})))});
-  body.appendChild(historyBlock(x.partNo));
-  modal('Part '+x.partNo,body,[h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
+  var hist=priceHistory(x.partNo),bought=hist.filter(function(r){return r.type==='Bought'}),sold=hist.filter(function(r){return r.type==='Sold'});
+  function lastBuy(p){var b=bought.find(function(r){return (r.mrp||0)===(p.mrp||0)});return b?b.date:(p.added||'')}
+  var inS=x.stock.slice().sort(function(a,b){var da=lastBuy(a),db=lastBuy(b);return da<db?1:da>db?-1:(b.mrp||0)-(a.mrp||0)}),
+      outS=x.batches.filter(function(p){return !(p.qty>0)}).sort(function(a,b){return (b.mrp||0)-(a.mrp||0)}),
+      order=inS.concat(outS),sel=order[0]||null,latest=inS[0]||null;
+  var top=h('div',{style:'display:flex;flex-direction:column;gap:12px'});
+  function tile(k,v,cls){return h('div',{class:'tile'+(cls?' '+cls:'')},h('div',{class:'k',text:k}),h('div',{class:'v',text:v}))}
+  function paint(){top.textContent='';var p=sel,d=gdesc(x),fit=(p&&p.fit)||x.fit,al=(p&&p.alias)||x.alias;
+    top.appendChild(h('div',{class:'rowl'},thumb(x.img||x.rep),h('div',{style:'min-width:0'},h('div',{class:'pn',text:x.partNo}),h('div',{class:'meta',text:nm1(d)}))));
+    if(order.length){var ch=h('div',{class:'mchips'});order.forEach(function(q){var on=q.qty>0;
+      ch.appendChild(h('button',{type:'button',class:'mc'+(on?'':' off'),'aria-pressed':String(q===sel),onclick:function(){sel=q;paint()}},h('span',{text:money(q.mrp||0)}),h('small',{text:on?(q===latest?'Latest · stock ':'stock ')+num(q.qty):'No stock'})))});
+      top.appendChild(ch);
+      var bd=p.mrp>0&&p.cost>0?r2((1-p.cost/p.mrp)*100):null,on=p.qty>0;
+      top.appendChild(h('div',{class:'tiles'},tile('MRP',p.mrp?money(p.mrp):'-'),tile('Selling price',p.sell>0?money(p.sell):'Not set'),tile('Buying cost',money(p.cost)+(bd!==null?' ('+bd+'% off)':'')),
+        tile('Current stock',on?num(p.qty)+(x.qty>p.qty?' (total '+num(x.qty)+')':''):'0 · deactivated',on&&p.qty<=(p.min==null?2:p.min)?'low':''),tile('Low stock at',num(p.min==null?2:p.min)),tile('Status',on?STL[pstat(p).st]:'Deactivated'),
+        tile('Fits',fit||'Not added','wide'),tile('Also known as',al||'Not added','wide')));
+      var acts=h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},h('button',{class:'btn ghost',type:'button',text:'Edit this MRP',onclick:function(){closeModal();partDialog(p)}}));
+      var m=x.mast.find(function(m){return (m.mrp||0)===(p.mrp||0)})||x.mast[0];
+      if(m)acts.appendChild(h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){closeModal();masterDialog(m)}}));
+      top.appendChild(acts)}
+    else{top.appendChild(h('div',{class:'tiles'},tile('Fits',x.fit||'Not added','wide'),tile('Also known as',x.alias||'Not added','wide')));
+      top.appendChild(h('div',{class:'meta',text:'No stock entry yet. This part is only in the part master.'}));
+      if(x.mast[0])top.appendChild(h('div',{},h('button',{class:'btn ghost',type:'button',text:'Edit part master',onclick:function(){closeModal();masterDialog(x.mast[0])}})))}}
+  paint();
+  var chg=[],pv=null;bought.slice().reverse().forEach(function(r){var key=(r.mrp||0)+'|'+r.rate;if(key!==pv){chg.push(r);pv=key}});chg.reverse();
+  var T=function(cols,rows){return h('table',{},h('tr',{},cols.map(function(c){return h('th',{class:c[1]||'',text:c[0]})})),rows)};
+  var hbs=h('div',{style:'display:flex;flex-direction:column;gap:8px'},
+    histBox('Price history',chg,function(rs){return T([['Date'],['MRP'],['Buying rate'],['Disc %']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{text:r.mrp?money(r.mrp):'-'}),h('td',{text:money(r.rate)}),h('td',{text:r.mrp?num(r.disc):'-'}))}))}),
+    histBox('Purchase history',bought,function(rs){return T([['Date'],['Bill','l'],['Supplier','l'],['Qty'],['MRP'],['Disc %'],['Rate']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:r.mrp?money(r.mrp):'-'}),h('td',{text:r.mrp?num(r.disc):'-'}),h('td',{text:money(r.rate)}))}))}),
+    histBox('Sale history',sold,function(rs){return T([['Date'],['Bill','l'],['Customer','l'],['Qty'],['Rate'],['Disc %']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:money(r.rate)}),h('td',{text:r.mrp?num(r.disc):'-'}))}))}));
+  var body=h('div',{style:'display:flex;flex-direction:column;gap:14px'},top,h('div',{class:'stitle',text:'Part history'}),hbs);
+  modal('Part details',body,[h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 
 /* ---------- Order list (reorder) ---------- */
 var RC={v:-1,d:''};
