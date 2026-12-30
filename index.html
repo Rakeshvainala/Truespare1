@@ -72,6 +72,7 @@ button.row:hover{background:var(--accent-soft)}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
 .t-low{background:var(--warn-bg);color:var(--warn)} .t-out{background:var(--bad-bg);color:var(--bad)} .t-dead{background:var(--accent-soft);color:var(--accent)} .trow[hidden],.items table.rt .cd{display:none}.bn{font-size:11px;font-weight:500;color:var(--muted);white-space:normal;max-width:150px;margin-left:auto;margin-top:2px}.bn.bad{color:var(--bad)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tile{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--bg);min-width:0}.tile .k{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.tile .v{font-size:1rem;font-weight:700;margin-top:2px;overflow-wrap:anywhere}.tile.wide{grid-column:1/-1}.tile.wide .v{font-size:.9rem;font-weight:600}.tile.low .v{color:var(--bad)}.mchips{display:flex;gap:8px;flex-wrap:wrap}.mc{border:1px solid var(--line);border-radius:12px;padding:7px 12px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left}.mc small{display:block;font-size:.68rem;font-weight:600;color:var(--good)}.mc[aria-pressed=true]{background:var(--fg);color:var(--bg)}.mc[aria-pressed=true] small{color:var(--bg)}.mc.off{opacity:.55}.mc.off small{color:var(--muted)}.hbox{border:1px solid var(--line);border-radius:12px;overflow:hidden}.hbox>button{width:100%;display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg);border:0;color:inherit;font:inherit;font-weight:700;text-align:left}.hbox .hb{padding:8px 12px 12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.hbox .hb[hidden]{display:none}
+.wrap>input[type=search]{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--hh,118px));z-index:4;box-shadow:0 8px 0 var(--bg)}
 .bls{display:flex;flex-direction:column;gap:2px;margin-top:3px}.bl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}.bl b{color:var(--fg)}.pdr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.pdr.off{opacity:.7}.ordh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--accent-soft)}.ord{display:grid;grid-template-columns:auto minmax(0,1fr) 72px;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}.ord input.rq{width:72px;text-align:right}.ord input[type=checkbox]{width:20px;height:20px}
 .items td.amt.loss{color:var(--bad);font-weight:700}.bdbox{display:flex;gap:6px;align-items:center}.bdbox input{width:84px;text-align:right}
 .l-hero{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}.l-lab{font-size:.8rem;color:var(--muted)}.l-big{font-size:2rem;font-weight:700;letter-spacing:-.02em;color:var(--accent);font-family:var(--head)}
@@ -748,7 +749,10 @@ function viewStock(){
     var so=ui.sort||'pn',pnc=function(a,b){return a.k<b.k?-1:a.k>b.k?1:0};
     all.sort(function(a,b){var r=0;if(so==='brand')r=up(a.company||'~')<up(b.company||'~')?-1:up(a.company||'~')>up(b.company||'~')?1:0;
       else if(so==='name')r=up(a.name)<up(b.name)?-1:up(a.name)>up(b.name)?1:0;else if(so==='qty')r=a.qty-b.qty;else if(so==='move')r=b.days-a.days;return r||pnc(a,b)});
-    if(!all.length){holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:stk.length?'No parts match. Clear the search or filter.':'No parts in stock. Tap + Add part, or enter a purchase bill and parts are added for you. Parts with no stock are kept in Part master.'})));return}
+    var rest=(s&&ui.filter==='all'&&!ui.brand)?pgroups().list.filter(function(x){return !x.stock.length&&gmatch(x,s,qn,ws)}).sort(pnc).slice(0,30):[];
+    function restBox(){if(!rest.length)return;holder.appendChild(h('div',{class:'meta',text:'No stock now ('+rest.length+'). These are kept in Part master.'}));
+      var rl=h('div',{class:'list'});rest.forEach(function(x){rl.appendChild(h('button',{class:'row',onclick:function(){partDetail(x)}},h('div',{class:'rowl'},thumb(x.img||x.rep),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,h('span',{class:'tag s-off',text:'No stock'})),h('div',{class:'meta',text:nm1(x)}),xlines(x))),h('div',{class:'right'},h('div',{class:'big',text:'0'}),h('div',{class:'meta',text:'min '+num(x.min)}))))});holder.appendChild(rl)}
+    if(!all.length){if(rest.length){restBox();return}holder.appendChild(h('div',{class:'list'},h('div',{class:'empty',text:stk.length?'No parts match. Clear the search or filter.':'No parts in stock. Tap + Add part, or enter a purchase bill and parts are added for you. Parts with no stock are kept in Part master.'})));return}
     holder.appendChild(h('div',{class:'meta',text:all.length+' parts in stock · stock value '+money(all.reduce(function(s,x){return s+x.val},0))}));
     var list=h('div',{class:'list'});
     all.slice(0,ui.limit).forEach(function(x){
@@ -757,7 +761,8 @@ function viewStock(){
         h('div',{class:'rowl'},thumb(x.img||x.stock[0]),h('div',{style:'min-width:0'},h('div',{class:'pn'},x.partNo,low?h('span',{class:'tag t-low',text:'Low'}):null),h('div',{class:'meta',text:nm1(x)}),xlines(x))),
         h('div',{class:'right'},h('div',{class:'big',text:num(x.qty)}),h('div',{class:'meta',text:'min '+num(x.min)}))))});
     holder.appendChild(list);
-    if(all.length>ui.limit)holder.appendChild(h('button',{class:'btn ghost',text:'Show more ('+(all.length-ui.limit)+' left)',onclick:function(){ui.limit+=100;draw()}}))}
+    if(all.length>ui.limit)holder.appendChild(h('button',{class:'btn ghost',text:'Show more ('+(all.length-ui.limit)+' left)',onclick:function(){ui.limit+=100;draw()}}));
+    restBox()}
   draw();return root}
 
 /* part-level fields (number, name, company, fit, alias, photos) are kept the same on every MRP row and master row of a part */
@@ -783,7 +788,7 @@ function partDialog(p){
   acts.push(h('button',{class:'btn',text:'Save',onclick:function(){
     var mrp=Number(f.mrp.value)||0,pn=f.pn.value.trim();
     if(!pn||!f.nm.value.trim()){err.textContent='Enter the part number and part name.';err.hidden=false;return}
-    var dup=findPart(pn,mrp);if(dup&&(!p.id||dup.id!==p.id)){err.textContent='This part number with the same MRP already exists. Edit that entry instead.';err.hidden=false;return}
+    var dup=findPart(pn,mrp);if(dup&&(!p.id||dup.id!==p.id)){err.textContent=dup.qty>0?'This part number with the same MRP already exists. Edit that entry instead.':'This part already exists with no stock. Search it in Part master, open it and set the stock there.';err.hidden=false;return}
     var o=Object.assign({},p,{id:p.id||uid('p'),partNo:pn,name:f.nm.value.trim(),alias:f.al.value.trim(),mrp:mrp,fit:f.fit.value.trim(),company:f.co.value.trim(),qty:Number(f.qty.value)||0,min:f.min.value===''?2:(Number(f.min.value)||0),cost:Number(f.cost.value)||0,sell:Number(f.sell.value)||0,added:p.added||today(),imgs:photo,img:photo[0]||''});
     var mm=isNew?null:data.master.find(function(y){return up(y.partNo)===up(p.partNo)&&(Number(y.mrp)||0)===(Number(p.mrp)||0)});
     put('parts',o);
@@ -791,6 +796,7 @@ function partDialog(p){
       if(mm){var taken=data.master.some(function(y){return y.id!==mm.id&&up(y.partNo)===up(pn)&&(Number(y.mrp)||0)===mrp});
         put('master',Object.assign({},mm,{partNo:pn,name:o.name,company:o.company,fit:o.fit,alias:o.alias,imgs:o.imgs,img:o.img,mrp:taken?mm.mrp:mrp}))}}
     if(retPart&&up(p.partNo)!==up(pn))retPart=up(pn);
+    if(isNew&&ui.tab==='stock'){ui.q=pn;ui.filter='all';ui.brand='';ui.limit=100}
     closeModal();show()}}));
   modal(isNew?'Add part':'Edit part',wrap,acts)}
 
