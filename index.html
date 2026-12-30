@@ -677,7 +677,11 @@ function partDetail(x){
     histBox('Purchase history',bought,function(rs){return T([['Date'],['Bill','l'],['Supplier','l'],['Qty'],['MRP'],['Disc %'],['Rate']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:r.mrp?money(r.mrp):'-'}),h('td',{text:r.mrp?num(r.disc):'-'}),h('td',{text:money(r.rate)}))}))}),
     inS.length&&outS.length?histBox('Old MRPs, no stock',outS,function(rs){return T([['MRP'],['Cost'],['Last move'],['']],rs.map(function(p){var ps=pstat(p);return h('tr',{},h('td',{text:money(p.mrp||0)}),h('td',{text:money(p.cost)}),h('td',{text:ps.date?fmtDate(ps.date):'-'}),h('td',{},h('button',{class:'btn ghost sm',type:'button',text:'Edit',onclick:function(){retPart=x.k;closeModal();partDialog(p)}})))}))}):null,
     histBox('Sale history',sold,function(rs){return T([['Date'],['Bill','l'],['Customer','l'],['Qty'],['Rate'],['Disc %']],rs.map(function(r){return h('tr',{},h('td',{text:fmtDate(r.date)}),h('td',{class:'l',text:r.bill}),h('td',{class:'l',text:r.who}),h('td',{text:num(r.qty)}),h('td',{text:money(r.rate)}),h('td',{text:r.mrp?num(r.disc):'-'}))}))}));
-  var body=h('div',{style:'display:flex;flex-direction:column;gap:14px'},top,h('div',{class:'stitle',text:'Part history'}),hbs);
+  var ph0=imgsOf(x.img||x.rep||{partNo:x.partNo});
+  function savePh(v){x.batches.concat(x.mast).forEach(function(r){r.imgs=v.slice();r.img=v[0]||''});
+    cascade(x.partNo,{partNo:x.partNo,name:x.name,company:x.company,fit:x.fit,alias:x.alias,imgs:v,img:v[0]||''},null,null)}
+  var photoBox=h('div',{style:'display:flex;flex-direction:column;gap:8px'},h('div',{class:'stitle',text:'Photos (same for all MRPs)'}),photoField(ph0,savePh,true));
+  var body=h('div',{style:'display:flex;flex-direction:column;gap:14px'},top,photoBox,h('div',{class:'stitle',text:'Part history'}),hbs);
   modal('Part details',body,[h('button',{class:'btn ghost',text:'Close',onclick:closeModal})])}
 
 /* ---------- Order list (reorder) ---------- */
@@ -910,7 +914,7 @@ function shrink(file){return new Promise(function(res,rej){var u=URL.createObjec
     var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,hh);x.drawImage(im,0,0,w,hh);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error('blob'))},'image/jpeg',0.72)};
   im.onerror=function(){URL.revokeObjectURL(u);rej(new Error('image'))};im.src=u})}
 var MAXPH=8;
-function photoField(cur,onSet){var ids=[].concat(cur||[]).filter(Boolean);
+function photoField(cur,onSet,auto){var ids=[].concat(cur||[]).filter(Boolean);
   if(!assetsApi)return h('div',{class:'meta',style:'grid-column:1/-1',text:ids.length?ids.length+' photo'+(ids.length>1?'s':'')+' saved.':'Photos can be added by the app owner or editors.'});
   var box=h('div',{style:'grid-column:1/-1'}),msg=h('div',{class:'meta'}),fi=h('input',{type:'file',accept:'image/*',multiple:true,hidden:true});
   function set(a){ids=a;onSet(ids.slice());render()}
@@ -924,7 +928,7 @@ function photoField(cur,onSet){var ids=[].concat(cur||[]).filter(Boolean);
   fi.onchange=function(){var fs=Array.prototype.slice.call(fi.files||[]).slice(0,MAXPH-ids.length);fi.value='';if(!fs.length)return;
     var n=0,fail='',chain=Promise.resolve();
     fs.forEach(function(f){chain=chain.then(function(){msg.textContent='Uploading '+(n+1)+' of '+fs.length+'...';return shrink(f).then(function(b){return assetsApi.upload(b)}).then(function(r){n++;ids=ids.concat(r.id);onSet(ids.slice())}).catch(function(e){fail=e&&e.code==='not_granted'?'Only the app owner or editors can add photos.':e&&e.code==='rate_limited'?'Too many uploads. Wait a little and try again.':'Could not upload some photos. Try again.'})})});
-    chain.then(function(){render();msg.textContent=fail||(n?n+' photo'+(n>1?'s':'')+' added. Tap Save to keep them.':'')})};
+    chain.then(function(){render();msg.textContent=fail||(n?n+' photo'+(n>1?'s':'')+(auto?' added and saved.':' added. Tap Save to keep them.'):'')})};
   render();return box}
 function nameLine(p){return (p.company?p.company+' · ':'')+p.name+(p.alias?' ('+p.alias+')':'')+(p.fit?' — '+p.fit:'')}
 function partMeta(p){return (p.alias?'Also: '+p.alias+' · ':'')+(p.company?p.company+' · ':'')+(p.mrp?'MRP '+money(p.mrp):'No MRP')+(p.fromMaster?' · from part master, not in stock yet':' · stock '+num(p.qty))+(p.fit?' · '+p.fit:'')}
