@@ -689,7 +689,7 @@ function partDetail(x,startEdit){
       top.appendChild(h('div',{class:'tiles'},
         etile('Part name',f.nm=ei('dNm','text',x.name,{min:undefined,step:undefined}),'wide'),etile('Company',f.co=ei('dCo','text',x.company||'',{min:undefined,step:undefined}),'wide'),
         etile('MRP (₹)',f.mrp=ei('dMrp','number',o.mrp||'')),etile('Selling price (₹)',f.sell=ei('dSell','number',o.sell>0?o.sell:'',{placeholder:'Optional'})),
-        etile('Buying price (₹)',f.cost=ei('dCost','number',o.cost>0?o.cost:'')),etile('Current stock',f.qty=ei('dQty','number',p?p.qty:'',{placeholder:'0'})),
+        etile('Buying price (₹)',f.cost=ei('dCost','number',o.cost>0?o.cost:'')),etile('Discount % off MRP',discLink('dDisc',f.mrp,f.cost)),etile('Current stock',f.qty=ei('dQty','number',p?p.qty:'',{placeholder:'0'})),
         etile('Low stock alert at',f.min=ei('dMin','number',o.min==null?'':o.min,{placeholder:'2'})),
         etile('Fits',f.ft=ei('dFit','text',fit||'',{min:undefined,step:undefined,placeholder:'e.g. Splendor, Passion'}),'wide'),etile('Also known as',f.al=ei('dAl','text',al||'',{min:undefined,step:undefined,placeholder:'e.g. Disc pad, Brake shoe'}),'wide')));
       top.appendChild(chPn?etile('Part number',f.pn=ei('dPn','text',x.partNo,{min:undefined,step:undefined}),'wide'):h('div',{},h('button',{type:'button',class:'btn ghost sm',text:'Change part number',onclick:function(){chPn=true;paint()}})));
@@ -807,13 +807,20 @@ function cascade(oldPn,o,skipPart,skipMaster){var k=up(oldPn),sh={partNo:o.partN
   function same(q){return Object.keys(sh).every(function(f){return JSON.stringify(q[f]==null?'':q[f])===JSON.stringify(sh[f]==null?'':sh[f])})}
   data.parts.slice().forEach(function(q){if(up(q.partNo)===k&&q.id!==skipPart&&!same(q))put('parts',Object.assign({},q,sh))});
   data.master.slice().forEach(function(q){if(up(q.partNo)===k&&q.id!==skipMaster&&!same(q))put('master',Object.assign({},q,sh))})}
+function discLink(id,mrpEl,costEl){
+  var d=inp(id,'number','',{min:0,max:100,step:'any',inputmode:'decimal',placeholder:'e.g. 10'}),lock=false;
+  function fromCost(){var m=Number(mrpEl.value)||0,c=Number(costEl.value)||0;d.value=m>0&&c>0?String(r2((1-c/m)*100)):''}
+  d.oninput=function(){var m=Number(mrpEl.value)||0,x=Number(d.value);if(m>0&&d.value!==''&&x>=0&&x<=100)costEl.value=String(r2(m*(1-x/100)))};
+  costEl.addEventListener('input',fromCost);
+  mrpEl.addEventListener('input',function(){if(d.value!==''){d.oninput()}else fromCost()});
+  fromCost();return d}
 function partDialog(p){
   var isNew=!p;p=p||{partNo:'',name:'',mrp:0,fit:'',company:'',qty:0,min:2,cost:0};
   var f={pn:inp('pPn','text',p.partNo),nm:inp('pNm','text',p.name),mrp:inp('pMrp','number',p.mrp||'',{min:0,step:'any',inputmode:'decimal',placeholder:'MRP printed on the part'}),
     co:inp('pCo','text',p.company||'',{list:'coList',autocomplete:'off',placeholder:'e.g. HONDA, TVS, BAJAJ, BOSCH'}),fit:inp('pFit','text',p.fit||'',{placeholder:'e.g. Splendor, Passion, HF Deluxe'}),qty:inp('pQty','number',isNew?'':p.qty,{min:0,step:'any',placeholder:'0'}),min:inp('pMin','number',isNew?'':p.min,{min:0,step:'any',placeholder:'2'}),cost:inp('pCost','number',p.cost||'',{min:0,step:'any',inputmode:'decimal'}),sell:inp('pSell','number',p.sell||'',{min:0,step:'any',inputmode:'decimal',placeholder:'Optional'}),al:inp('pAlias','text',p.alias||'',{placeholder:'e.g. Disc pad, Brake shoe, Pad set'})};
   var photo=imgsOf(p).slice();var err=h('div',{class:'err',hidden:true});
   f.pn.onchange=function(){if(!isNew)return;var m=masterFor(f.pn.value,0);if(m){if(!f.nm.value)f.nm.value=m.name;if(!f.al.value)f.al.value=m.alias||'';if(!f.mrp.value&&m.mrp)f.mrp.value=m.mrp;if(!f.fit.value)f.fit.value=m.fit||'';if(!f.co.value)f.co.value=m.company||''}};
-  var body=h('div',{class:'form'},field('Part number',f.pn),field('Part name',f.nm),field('Company',f.co),field('MRP (₹)',f.mrp),field('Buying price per piece (₹)',f.cost),field('Selling price (₹, optional)',f.sell),
+  var body=h('div',{class:'form'},field('Part number',f.pn),field('Part name',f.nm),field('Company',f.co),field('MRP (₹)',f.mrp),field('Discount % off MRP',discLink('pDisc',f.mrp,f.cost)),field('Buying price per piece (₹)',f.cost),field('Selling price (₹, optional)',f.sell),
     field('Quantity in stock',f.qty),field('Low stock alert at',f.min),field('Make / Model fitment',f.fit,'full'),field('Also known as (optional)',f.al,'full'));
   body.children[body.children.length-2].style.gridColumn='1/-1';body.lastChild.style.gridColumn='1/-1';body.appendChild(lookupBlock(function(){return {partNo:f.pn.value,name:f.nm.value,company:f.co.value}}));body.appendChild(photoField(photo,function(v){photo=v}));
   var wrap=h('div',{class:'dlg',style:'padding:0'},body,err);
@@ -1467,7 +1474,7 @@ function masterDialog(x){
   var bt=isNew?null:findPart(x.partNo,Number(x.mrp)||0);
   var qf=isNew?null:{qty:inp('mQty','number',bt?bt.qty:'',{min:0,step:'any',placeholder:'0'}),min:inp('mMin','number',bt&&bt.min!=null?bt.min:'',{min:0,step:'any',placeholder:'2'}),cost:inp('mCost','number',bt&&bt.cost?bt.cost:'',{min:0,step:'any',inputmode:'decimal'}),sell:inp('mSell','number',bt&&bt.sell?bt.sell:'',{min:0,step:'any',inputmode:'decimal',placeholder:'Optional'})};
   var form=h('div',{class:'form'},field('Part number',pn),field('Part name',nm),field('Company',co),field('MRP (₹)',mr),
-    qf?field('Current stock at this MRP',qf.qty):null,qf?field('Low stock alert at',qf.min):null,qf?field('Buying price per piece (₹)',qf.cost):null,qf?field('Selling price (₹, optional)',qf.sell):null,
+    qf?field('Current stock at this MRP',qf.qty):null,qf?field('Low stock alert at',qf.min):null,qf?field('Discount % off MRP',discLink('mDisc',mr,qf.cost)):null,qf?field('Buying price per piece (₹)',qf.cost):null,qf?field('Selling price (₹, optional)',qf.sell):null,
     field('Make / Model fitment',ft,'full'),field('Also known as (optional)',al,'full'),photoField(photo,function(v){photo=v}));
   var stk=isNew?null:h('div',{class:'meta',text:bt?'Stock below is for MRP '+money(x.mrp||0)+' only. Other MRPs of this part are not changed.':'No stock entry for this MRP yet. To add stock, enter the quantity and buying price.'});
   modal(isNew?'Add to part master':'Edit master part',h('div',{class:'dlg',style:'padding:0'},stk,form,err),
