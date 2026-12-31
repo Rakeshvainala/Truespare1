@@ -492,11 +492,13 @@ function refresh(){ if(/New$/.test(ui.sub||''))return; var y=window.scrollY;
 var dlg=document.getElementById('dlg'),dlgBody=document.getElementById('dlgBody');
 var retPart=null;
 dlg.addEventListener('close',function(){if(dlg.open)return;document.documentElement.style.overflow='';dlg.style.margin='';dlg.style.bottom='';dlg.style.top='';var k=retPart;retPart=null;if(k){var x=pgroups().m[k];if(x)partDetail(x)}});
-function dlgFit(){var vv=window.visualViewport,H=Math.min(window.innerHeight,vv?vv.height:9999)-(vv&&window.innerHeight-vv.height>120?20:34);if(H>200){dlg.style.maxHeight=(H+2)+'px';dlgBody.style.maxHeight=H+'px'}}
+function dlgFit(){var vv=window.visualViewport,H=Math.min(window.innerHeight,vv?vv.height:9999)-(vv&&window.innerHeight-vv.height>120?30:34);if(H>200){dlg.style.maxHeight=(H+2)+'px';dlgBody.style.maxHeight=H+'px'}}
 function dlgPos(){var vv=window.visualViewport;if(!vv||!dlg.open)return;
   if(window.innerHeight-vv.height>120){dlg.style.margin='0 auto';dlg.style.bottom='auto';dlg.style.top=(vv.offsetTop+10)+'px'}
   else{dlg.style.margin='';dlg.style.bottom='';dlg.style.top=''}}
 if(window.visualViewport){['resize','scroll'].forEach(function(ev){window.visualViewport.addEventListener(ev,function(){if(dlg.open){dlgFit();dlgPos()}})})}
+dlgBody.addEventListener('focusin',function(e){var t=e.target;if(!t||!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return;
+  [250,600].forEach(function(ms){setTimeout(function(){if(dlg.open&&document.activeElement===t){dlgFit();dlgPos();var sc=dlgBody.querySelector('.dscroll');if(sc){var r=t.getBoundingClientRect(),b=sc.getBoundingClientRect();if(r.bottom>b.bottom-12||r.top<b.top+12)sc.scrollTop+=r.top-b.top-b.height/3}}},ms)})});
 dlgBody.addEventListener('mousedown',function(e){if(e.target.closest&&e.target.closest('.acts button'))e.preventDefault()});
 function modal(title,body,acts){dlgBody.textContent='';dlgBody.appendChild(h('div',{class:'dscroll'},h('h2',{text:title}),body));dlgFit();
   if(acts)dlgBody.appendChild(h('div',{class:'acts'},acts));if(!dlg.open){dlg.showModal();document.documentElement.style.overflow='hidden'}if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
