@@ -670,7 +670,7 @@ function partDetail(x,startEdit){
       var g=pgroups().m[x.k];if(g&&(g.batches.length||g.mast.length))partDetail(g);else{closeModal();show()}}));
     a.appendChild(h('button',{class:'btn ghost',text:'Cancel',onclick:function(){editing=false;chPn=false;paint();footer()}}));
     a.appendChild(h('button',{class:'btn',text:'Save',onclick:save}))}
-  function save(){var pnv=(chPn?f.pn.value:x.partNo).trim(),nmv=f.nm.value.trim(),mrp=Number(f.mrp.value)||0,qn=Math.max(0,Number(f.qty.value)||0),cn=Number(f.cost.value)||0;
+  function save(){var pnv=f.pn.value.trim(),nmv=f.nm.value.trim(),mrp=Number(f.mrp.value)||0,qn=Math.max(0,Number(f.qty.value)||0),cn=Number(f.cost.value)||0;
     function bad(m){err.textContent=m;err.hidden=false;err.scrollIntoView&&err.scrollIntoView({block:'nearest'})}
     if(!pnv||!nmv)return bad('Enter the part number and part name.');
     var dp=findPart(pnv,mrp);if(dp&&(!sel||dp.id!==sel.id))return bad('Stock for this part number and MRP already exists. Pick that MRP instead.');
@@ -699,8 +699,8 @@ function partDetail(x,startEdit){
         etile('Buying price (₹)',f.cost=ei('dCost','number',o.cost>0?o.cost:'')),etile('Discount % off MRP',discLink('dDisc',f.mrp,f.cost)),etile('Current stock',f.qty=ei('dQty','number',p?p.qty:'',{placeholder:'0'})),
         etile('Low stock alert at',f.min=ei('dMin','number',o.min==null?'':o.min,{placeholder:'2'})),
         etile('Fits',f.ft=ei('dFit','text',fit||'',{min:undefined,step:undefined,placeholder:'e.g. Splendor, Passion'}),'wide'),etile('Also known as',f.al=ei('dAl','text',al||'',{min:undefined,step:undefined,placeholder:'e.g. Disc pad, Brake shoe'}),'wide')));
-      top.appendChild(chPn?etile('Part number',f.pn=ei('dPn','text',x.partNo,{min:undefined,step:undefined}),'wide'):h('div',{},h('button',{type:'button',class:'btn ghost sm',text:'Change part number',onclick:function(){chPn=true;paint()}})));
-      if(chPn)top.appendChild(h('div',{class:'meta',text:'Old bills keep the old part number, so their history will not show under the new number.'}));
+      top.insertBefore(etile('Part number',f.pn=ei('dPn','text',x.partNo,{min:undefined,step:undefined}),'wide'),top.querySelector('.tiles'));
+      top.insertBefore(h('div',{class:'meta',text:'If you change the part number, old bills keep the old number, so their history will not show under the new number.'}),top.querySelector('.tiles'));
       top.appendChild(err)}
     else if(p){var bd=p.mrp>0&&p.cost>0?r2((1-p.cost/p.mrp)*100):null,on=p.qty>0;
       top.appendChild(h('div',{class:'tiles'},tile('MRP',p.mrp?money(p.mrp):'-'),tile('Selling price',p.sell>0?money(p.sell):'Not set'),tile('Buying cost',money(p.cost)+(bd!==null?' ('+bd+'% off)':'')),
